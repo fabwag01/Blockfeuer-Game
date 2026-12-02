@@ -226,7 +226,7 @@ function cfgMsg() { return { t: 'cfg', map: mapId, mode, limit: mode === 'ctp' ?
         pl.p[1] = Math.max(-1, Math.min(30, m.p[1]));
         pl.p[2] = Math.max(-MAP.HZ, Math.min(MAP.HZ, m.p[2]));
         pl.yaw = m.y; pl.pitch = Math.max(-1.6, Math.min(1.6, m.x));
-        pl.fl = m.f & 15; pl.slot = Math.max(0, Math.min(5, m.w | 0));
+        pl.fl = m.f & 31; pl.slot = Math.max(0, Math.min(5, m.w | 0));
         pl.hist.push({ t, x: pl.p[0], y: pl.p[1], z: pl.p[2] });
         while (pl.hist.length && t - pl.hist[0].t > 900) pl.hist.shift();
         break;

@@ -193,11 +193,33 @@ vec3 skinSurf(vec3 c, float m, out float spec, out float emis){
   emis = star; spec = 0.4;
   return mix(c, c2, smoothstep(0.15, 0.6, neb)) + vec3(star);
 }
+// Spielerfiguren: Stoff, Tarnmuster, Haut, Gummi/Leder, Gurtband – in Objektkoordinaten, damit die Muster mitlaufen
+vec3 charSurf(vec3 c, float m, out float spec, out float emis){
+  spec = 0.0; emis = 0.0;
+  vec3 an = abs(vNo);
+  vec2 uv = an.y > 0.5 ? vO.xz : (an.x > 0.5 ? vO.zy : vO.xy);
+  float far = smoothstep(7.0, 28.0, length(vW - uCam));
+  float n = vn(uv * 26.0);
+  if (m < 30.5) { float wr = vn(uv * vec2(6.0, 13.0)); return c * mix(0.84 + 0.09 * n + 0.13 * wr, 0.95, far); }
+  if (m < 31.5) {
+    float k = vn(uv * 7.0 + 3.1) * 0.62 + vn(uv * 16.0 + 9.7) * 0.38;
+    vec3 c2 = c * 0.56, c3 = mix(c, vec3(0.45, 0.43, 0.35), 0.45);
+    vec3 r = k > 0.6 ? c2 : (k > 0.44 ? c3 : c);
+    r *= 0.92 + 0.08 * n;
+    return mix(r, (c + c2 + c3) * 0.34, far * 0.75); }
+  if (m < 32.5) { spec = 0.1; return c * (0.94 + 0.08 * vn(uv * 9.0)); }
+  if (m < 33.5) { spec = 0.2; return c * (0.86 + 0.16 * n); }
+  float row = fract(uv.y / 0.05), cl = fract(uv.x / 0.065);
+  float strap = smoothstep(0.1, 0.2, row) * (1.0 - smoothstep(0.5, 0.6, row));
+  float tack = smoothstep(0.82, 0.9, cl) * strap;
+  vec3 r = c * (0.78 + 0.24 * strap - 0.14 * tack) * (0.93 + 0.09 * n);
+  return mix(r, c * 0.9, far);
+}
 vec3 aces(vec3 x){ return clamp(x * (2.51 * x + 0.03) / (x * (2.43 * x + 0.59) + 0.14), 0.0, 1.0); }
 void main(){
   vec3 N = normalize(vN);
   float spec, emis;
-  vec3 base = vMA.x > 16.5 ? skinSurf(vC, vMA.x, spec, emis) : surf(vC, vMA.x, vW, N, spec, emis);
+  vec3 base = vMA.x > 29.5 ? charSurf(vC, vMA.x, spec, emis) : vMA.x > 16.5 ? skinSurf(vC, vMA.x, spec, emis) : surf(vC, vMA.x, vW, N, spec, emis);
   vec3 alb = pow(base, vec3(2.2));
   float ndl = max(dot(N, uSun), 0.0);
   float sh = shadowF();
@@ -514,6 +536,46 @@ function buildWorld() {
 }
 const cubeData = [];
 for (const f of FACES(-0.5, -0.5, -0.5, 0.5, 0.5, 0.5)) for (const v of [f[3], f[4], f[5], f[3], f[5], f[6]]) cubeData.push(v[0], v[1], v[2], f[0], f[1], f[2]);
+// Runde Grundformen für die Spielerfiguren (im selben Puffer hinter dem Würfel, Größe jeweils 1 wie der Würfel):
+// sph = Kugel, cyl = Zylinder (Achse y), tcyl = nach oben verjüngter Zylinder, rbox = Kasten mit runden Kanten
+const PRIM = {};
+(function buildPrims() {
+  const sp = (x, e) => Math.sign(x) * Math.pow(Math.abs(x), e);
+  // Fläche aus Breiten-/Längengitter: f(u, v) -> [Position, Normale]
+  const grid = (name, nu, nv, f) => {
+    const s = cubeData.length / 6, P = [];
+    for (let i = 0; i <= nu; i++) { P.push([]); for (let j = 0; j <= nv; j++) P[i].push(f(i / nu, j / nv)); }
+    const put = q => cubeData.push(q[0][0], q[0][1], q[0][2], q[1][0], q[1][1], q[1][2]);
+    for (let i = 0; i < nu; i++) for (let j = 0; j < nv; j++) {
+      const a = P[i][j], b = P[i + 1][j], c = P[i + 1][j + 1], d = P[i][j + 1];
+      put(a); put(b); put(c); put(a); put(c); put(d);
+    }
+    PRIM[name] = [s, cubeData.length / 6 - s];
+  };
+  const nrm = v => { const l = Math.hypot(v[0], v[1], v[2]) || 1; return [v[0] / l, v[1] / l, v[2] / l]; };
+  // Kugel (Radius 0.5)
+  grid('sph', 9, 14, (u, v) => { const la = -Math.PI / 2 + u * Math.PI, lo = v * Math.PI * 2, n = [Math.cos(la) * Math.sin(lo), Math.sin(la), Math.cos(la) * Math.cos(lo)]; return [[n[0] * 0.5, n[1] * 0.5, n[2] * 0.5], n]; });
+  // Kasten mit runden Kanten (Superellipsoid)
+  const e = 0.28;
+  grid('rbox', 12, 20, (u, v) => {
+    const la = -Math.PI / 2 + u * Math.PI, lo = -Math.PI + v * Math.PI * 2, cl = Math.cos(la), sl = Math.sin(la), co = Math.cos(lo), so = Math.sin(lo);
+    return [[0.5 * sp(cl, e) * sp(co, e), 0.5 * sp(sl, e), 0.5 * sp(cl, e) * sp(so, e)], nrm([sp(cl, 2 - e) * sp(co, 2 - e), sp(sl, 2 - e), sp(cl, 2 - e) * sp(so, 2 - e)])];
+  });
+  // Zylinder mit Deckeln; k = Radius oben relativ zu unten
+  const cyl = (name, k) => {
+    const s = cubeData.length / 6, n = 14, r0 = 0.5, r1 = 0.5 * k, ny = (r0 - r1);
+    for (let j = 0; j < n; j++) {
+      const a0 = j / n * Math.PI * 2, a1 = (j + 1) / n * Math.PI * 2;
+      const p = (a, r, y) => [Math.sin(a) * r, y, Math.cos(a) * r], q = a => nrm([Math.sin(a), ny, Math.cos(a)]);
+      const A = p(a0, r0, -0.5), B = p(a1, r0, -0.5), C = p(a1, r1, 0.5), D = p(a0, r1, 0.5);
+      for (const [v, nn] of [[A, q(a0)], [B, q(a1)], [C, q(a1)], [A, q(a0)], [C, q(a1)], [D, q(a0)]]) cubeData.push(v[0], v[1], v[2], nn[0], nn[1], nn[2]);
+      for (const v of [[0, 0.5, 0], D, C]) cubeData.push(v[0], v[1], v[2], 0, 1, 0);
+      for (const v of [[0, -0.5, 0], B, A]) cubeData.push(v[0], v[1], v[2], 0, -1, 0);
+    }
+    PRIM[name] = [s, cubeData.length / 6 - s];
+  };
+  cyl('cyl', 1); cyl('tcyl', 0.78);
+})();
 const cubeBuf = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, cubeBuf); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(cubeData), gl.STATIC_DRAW);
 const quadBuf = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, quadBuf); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
 const IDENT = M.ident(), TMP = new Float32Array(16);
@@ -561,6 +623,18 @@ function drawBox(m, col, emis, alpha, mat) {
     gl.vertexAttrib2f(3, mat || 0, -100);
   }
   gl.drawArrays(gl.TRIANGLES, 0, 36);
+}
+// runde Grundform aus PRIM zeichnen (Würfelpuffer ist gebunden)
+function drawPrim(m, pr, col, emis, mat) {
+  gl.uniformMatrix4fv(curProg.u.uM, false, m);
+  if (curProg === PW) {
+    emis = emis || 0;
+    if (emis !== curEmis) { gl.uniform1f(PW.u.uEmis, emis); curEmis = emis; }
+    if (curAlpha !== 1) { gl.uniform1f(PW.u.uAlpha, 1); curAlpha = 1; }
+    gl.vertexAttrib3f(2, col[0], col[1], col[2]);
+    gl.vertexAttrib2f(3, mat || 0, -100);
+  }
+  gl.drawArrays(gl.TRIANGLES, pr[0], pr[1]);
 }
 function part(parent, p, emis, dx, dy, dz) { drawBox(M.box(parent, p[0] + (dx || 0), p[1] + (dy || 0), p[2] + (dz || 0), p[3], p[4], p[5], TMP), p[6], emis, 1, p[8] || 0); }
 
@@ -785,6 +859,7 @@ const Snd = (() => {
     hurt: A(t => { const o = out(); noise(o, t, 0.12, 700, 250, 0.5, 'lowpass'); tone(o, t, 0.1, 180, 90, 0.3, 'sine'); }),
     death: A(t => { const o = out(); tone(o, t, 0.5, 220, 55, 0.35, 'sawtooth'); noise(o, t, 0.4, 600, 100, 0.4); }),
     step: A((t, pos, g) => { const o = out(pos, 26); if (o) noise(o, t, 0.06, 500, 180, g || 0.25, 'lowpass'); }),
+    slide: A((t, pos, g) => { const o = out(pos, 30); if (!o) return; noise(o, t, 0.55, 1500, 260, 0.32 * (g || 1), 'lowpass'); noise(o, t, 0.35, 3200, 1400, 0.08 * (g || 1), 'bandpass'); }),
     throw_: A((t, pos) => { const o = out(pos, 25); if (o) noise(o, t, 0.2, 600, 2500, 0.2, 'bandpass'); }),
     bounce: A((t, pos) => { const o = out(pos, 30); if (o) tone(o, t, 0.05, 900, 500, 0.15, 'square'); }),
     boom: A((t, pos) => { const o = out(pos, 160); if (!o) return; noise(o, t, 1.1, 1400, 60, 1.6); tone(o, t, 0.5, 110, 30, 1.2, 'sine'); noise(o, t, 0.08, 7000, 2000, 0.8, 'highpass'); }),
@@ -867,7 +942,7 @@ function setLevel(lvl, t) {
 }
 function resetMe(p, yaw, lvl, lo, t) {
   me.lo = S.sanitizeLoadout(lo || savedLo);
-  me.p = [p[0], p[1], p[2]]; me.v = [0, 0, 0]; me.yaw = yaw; me.pitch = 0; me.onGround = true; me.crouch = false;
+  me.p = [p[0], p[1], p[2]]; me.v = [0, 0, 0]; me.yaw = yaw; me.pitch = 0; me.onGround = true; me.crouch = false; me.slide = false; me.slideK = 0; me.slideCd = 0;
   me.alive = true; me.everSpawned = true; me.hp = 100; me.visY = p[1]; me.eyeH = PLAYER.EYE; me.nades = { he: 1, flash: 1, smoke: 1 };
   me.recoilAcc = 0; me.flashUntil = 0; me.shake = 0; me.protUntil = t + 1.8; me.loAt = 0; me.adsWant = false; me.ads = 0;
   me.lastSlot = mode !== 'gungame' ? 1 : 2;
@@ -1351,12 +1426,13 @@ function weaponTick(t, dt) {
   // Streuung für Schuss + Fadenkreuz
   if (w && !w.melee) {
     const sp = Math.hypot(me.v[0], me.v[2]) / PLAYER.RUN, a = me.ads;
-    let s = w.spread + me.bloom + w.move * clamp((sp - 0.3) / 0.6, 0, 1) * (1 - 0.5 * a);
+    // beim Rutschen nur halbe Bewegungsstreuung – man soll dabei treffen können
+    let s = w.spread + me.bloom + w.move * clamp((sp - 0.3) / 0.6, 0, 1) * (1 - 0.5 * a) * (me.slide ? 0.5 : 1);
     if (!me.onGround) s += w.move * 1.4 + 0.03;
     s += w.move * 0.8 * me.sprintT;
     if (w.cls === 'sniper') s += w.noscope * (1 - smooth(a));
     s *= lerp(st.hip, 1, a) * (1 - (w.cls === 'shotgun' ? 0.25 : 0.7) * a);
-    if (me.crouch && me.onGround) s *= 0.75;
+    if (me.crouch && me.onGround && !me.slide) s *= 0.75;
     me.spreadNow = s;
   } else me.spreadNow = 0.004;
   me.bloom = Math.max(0, me.bloom - dt * 0.07);
@@ -1397,15 +1473,35 @@ function moveAxis(a, dt, h) {
   if (me.onGround && up > 0 && up <= PLAYER.STEP + 0.001 && !S.collide(me.p[0], c.top, me.p[2], h)) { me.p[1] = c.top; return; }
   me.p[a] = old; me.v[a] = 0;
 }
+// Rutschen: aus vollem Lauf (Sprint) Strg/C drücken -> flach über den Boden gleiten. Zielen und Schießen gehen dabei.
+const SLIDE = { MIN: 6.6, START: 8.8, MAX: 10.4, DUR: 0.95, FRIC: 1.15, DEC: 2.4, END: 3.0, CD: 0.6 };
+function startSlide(t, hs) {
+  const d = hs > 0.01 ? [me.v[0] / hs, me.v[2] / hs] : [-Math.sin(me.yaw), -Math.cos(me.yaw)];
+  const v = Math.min(SLIDE.MAX, Math.max(hs * 1.06, SLIDE.START));
+  me.v[0] = d[0] * v; me.v[2] = d[1] * v;
+  me.slide = true; me.slideT0 = t; me.slideReq = -9; me.crouch = true; me.sprint = false;
+  me.sprintT = Math.min(me.sprintT, 0.3); // Waffe sofort wieder schussbereit
+  Snd.slide(null, 1);
+}
+function endSlide(t) { if (!me.slide) return; me.slide = false; me.slideCd = t + SLIDE.CD; }
+function slideDust(p, v, n) {
+  const hs = Math.hypot(v[0], v[2]); if (hs < 2) return;
+  const c = mapId === 'wueste' ? [0.78, 0.67, 0.5] : [0.55, 0.53, 0.5];
+  for (let i = 0; i < n; i++) parts.push({ p: [p[0] + rnd(-0.2, 0.2), p[1] + 0.06, p[2] + rnd(-0.2, 0.2)], v: [-v[0] * 0.08 + rnd(-0.4, 0.4), rnd(0.3, 1.1), -v[2] * 0.08 + rnd(-0.4, 0.4)],
+    life: rnd(0.35, 0.7), max: 0.7, s0: rnd(0.08, 0.14), s1: rnd(0.3, 0.5), c, a: 0.35, soft: 0.5, g: -0.2 });
+}
 function moveMe(t, dt) {
   const key = curKey(), w = key ? WEAPONS[key] : null;
   const typing = chatOpen || !locked;
   const down = c => !typing && keys.has(c);
   let sp = PLAYER.RUN * (w ? w.speed : 1);
-  // Shift = Sprint (nur vorwärts, nicht beim Zielen/Schießen/Ducken), X = leise gehen, Strg/C = ducken
+  // Shift = Sprint (nur vorwärts, nicht beim Zielen/Schießen/Ducken), X = leise gehen, Strg/C = ducken (aus dem Sprint: rutschen)
   const walking = down('KeyX');
   const fwd = down('KeyW') || down('ArrowUp');
-  me.sprint = (down('ShiftLeft') || down('ShiftRight')) && fwd && !walking && !me.crouch && !me.adsWant && !mouseDown && me.alive;
+  const crouchKey = down('ControlLeft') || down('ControlRight') || down('KeyC');
+  if (crouchKey && !me.crouchHeld) me.slideReq = t; // Tastendruck merken (auch kurz vor der Landung)
+  me.crouchHeld = crouchKey;
+  me.sprint = (down('ShiftLeft') || down('ShiftRight')) && fwd && !walking && !me.crouch && !me.adsWant && !mouseDown && me.alive && !me.slide;
   me.sprintT = clamp(me.sprintT + (me.sprint ? 6 : -7) * dt, 0, 1);
   if (walking) sp *= 0.52;
   if (me.sprint) sp *= 1.32;
@@ -1419,14 +1515,23 @@ function moveMe(t, dt) {
   if (down('KeyA') || down('ArrowLeft')) { wx -= cy; wz += sy; }
   const wl = Math.hypot(wx, wz); if (wl > 0) { wx /= wl; wz /= wl; }
   let jumped = false;
-  if (me.onGround) {
-    const speed = Math.hypot(me.v[0], me.v[2]);
+  const hs0 = Math.hypot(me.v[0], me.v[2]);
+  if (!me.slide && me.onGround && crouchKey && t - (me.slideReq || -9) < 0.3 && t >= (me.slideCd || 0) && hs0 >= SLIDE.MIN && me.alive) startSlide(t, hs0);
+  if (me.slide) {
+    // Gleiten: kaum Reibung, leicht lenkbar; Loslassen von Strg/C, zu langsam oder zu lange beendet das Rutschen
+    if (hs0 > 0.02) { const k = Math.max(0, hs0 - (hs0 * SLIDE.FRIC + SLIDE.DEC) * dt) / hs0; me.v[0] *= k; me.v[2] *= k; }
+    if (wl > 0) accel(wx, wz, 2.2, 5, dt);
+    if (down('Space')) { me.v[1] = PLAYER.JUMP * 0.95; me.onGround = false; jumped = true; endSlide(t); } // Slide-Sprung behält den Schwung
+    else if (!crouchKey || hs0 < SLIDE.END || t - me.slideT0 > SLIDE.DUR) endSlide(t);
+    if (me.slide && Math.random() < dt * 30) slideDust(me.p, me.v, 1);
+  } else if (me.onGround) {
+    const speed = hs0;
     if (speed > 0.02) { const k = Math.max(0, speed - Math.max(speed, 2.5) * 9 * dt) / speed; me.v[0] *= k; me.v[2] *= k; } else { me.v[0] = 0; me.v[2] = 0; }
     if (wl > 0) accel(wx, wz, sp, 11, dt);
     if (down('Space')) { me.v[1] = PLAYER.JUMP; me.onGround = false; jumped = true; }
   } else if (wl > 0) accel(wx, wz, Math.min(sp, 0.9), 45, dt);
   me.v[1] -= PLAYER.G * dt;
-  if (down('ControlLeft') || down('ControlRight') || down('KeyC')) me.crouch = true;
+  if (crouchKey || me.slide) me.crouch = true;
   else if (me.crouch && !S.collide(me.p[0], me.p[1], me.p[2], PLAYER.H)) me.crouch = false;
   const h = me.crouch ? PLAYER.HC : PLAYER.H;
   const wasGround = me.onGround && !jumped;
@@ -1444,11 +1549,13 @@ function moveMe(t, dt) {
     }
   }
   if (me.p[1] < -5) { me.p[1] = 0.2; me.v[1] = 0; }
+  if (me.slide && !me.onGround) endSlide(t); // über eine Kante gerutscht
   me.visY = me.onGround ? lerp(me.visY, me.p[1], Math.min(1, dt * 16)) : me.p[1];
   if (Math.abs(me.visY - me.p[1]) > 1) me.visY = me.p[1];
-  me.eyeH = lerp(me.eyeH, me.crouch ? PLAYER.EYEC : PLAYER.EYE, Math.min(1, dt * 14));
+  me.eyeH = lerp(me.eyeH, me.slide ? PLAYER.EYEC - 0.1 : me.crouch ? PLAYER.EYEC : PLAYER.EYE, Math.min(1, dt * (me.slide ? 18 : 14)));
+  me.slideK = clamp((me.slideK || 0) + (me.slide ? 7 : -4) * dt, 0, 1);
   const hs = Math.hypot(me.v[0], me.v[2]);
-  if (me.onGround && hs > 1) { me.bob += hs * dt * 1.9; me.stepPh += hs * dt; if (me.stepPh > 3.3) { me.stepPh = 0; if (!walking && !me.crouch) Snd.step(null, 0.16); } }
+  if (me.onGround && hs > 1 && !me.slide) { me.bob += hs * dt * 1.9; me.stepPh += hs * dt; if (me.stepPh > 3.3) { me.stepPh = 0; if (!walking && !me.crouch) Snd.step(null, 0.16); } }
 }
 
 // ================================================================ Eingabe
@@ -2159,6 +2266,40 @@ function viewMatrix(e, b) {
     -(r[0] * e[0] + r[1] * e[1] + r[2] * e[2]), -(u[0] * e[0] + u[1] * e[1] + u[2] * e[2]), f[0] * e[0] + f[1] * e[1] + f[2] * e[2], 1]);
 }
 function remoteKey(p) { return p.slot >= 3 ? NADE_KEYS[p.slot - 3] : (S.slotWeapon(mode, p.lvl, p.lo, p.slot) || 'knife'); }
+// ------------------------------------------------------- Spielerfiguren
+// Figur aus runden Grundformen: Stiefel, Beine mit Knien, Tarnhose, Tarnjacke in der Spielerfarbe, Plattenträger mit
+// Magazintaschen, Funkgerät, Rucksack, Armbinde, Helm mit Schutzbrille und Halstuch. Beine und Arme werden per
+// Zwei-Gelenk-IK gestellt: Füße laufen im Schrittzyklus, die Hände greifen an Griff und Handschutz der Waffe.
+const CH = {
+  pants: [0.3, 0.31, 0.3], boot: [0.17, 0.14, 0.11], glove: [0.12, 0.12, 0.12], vest: [0.43, 0.39, 0.3], strap: [0.22, 0.21, 0.18],
+  pad: [0.16, 0.17, 0.18], gaiter: [0.27, 0.27, 0.25], gog: [0.2, 0.32, 0.4], metal: [0.5, 0.5, 0.48],
+  skins: [[0.86, 0.66, 0.52], [0.74, 0.53, 0.39], [0.56, 0.39, 0.28], [0.92, 0.75, 0.62], [0.66, 0.47, 0.34]]
+};
+const mixC = (a, b, k) => [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k, a[2] + (b[2] - a[2]) * k];
+const LIMB = new Float32Array(16);
+// Matrix für eine Grundform, die von a nach b reicht (Länge = Abstand, Dicke 2r)
+function limbM(a, b, r, o) {
+  const ax = b[0] - a[0], ay = b[1] - a[1], az = b[2] - a[2], L = Math.hypot(ax, ay, az) || 1e-4, y0 = ax / L, y1 = ay / L, y2 = az / L;
+  const h = Math.abs(y1) < 0.9 ? [0, 1, 0] : [1, 0, 0];
+  let x0 = h[1] * y2 - h[2] * y1, x1 = h[2] * y0 - h[0] * y2, x2 = h[0] * y1 - h[1] * y0; const xl = Math.hypot(x0, x1, x2) || 1; x0 /= xl; x1 /= xl; x2 /= xl;
+  const z0 = x1 * y2 - x2 * y1, z1 = x2 * y0 - x0 * y2, z2 = x0 * y1 - x1 * y0, d = 2 * r;
+  o = o || LIMB;
+  o[0] = x0 * d; o[1] = x1 * d; o[2] = x2 * d; o[3] = 0; o[4] = ax; o[5] = ay; o[6] = az; o[7] = 0;
+  o[8] = z0 * d; o[9] = z1 * d; o[10] = z2 * d; o[11] = 0; o[12] = (a[0] + b[0]) / 2; o[13] = (a[1] + b[1]) / 2; o[14] = (a[2] + b[2]) / 2; o[15] = 1;
+  return o;
+}
+// Zwei-Gelenk-IK: Schulter/Hüfte s, Ziel h, Längen l1/l2, pole = Richtung, in die Ellbogen/Knie zeigen -> [Gelenk, Endpunkt]
+function ik2(s, h, l1, l2, pole) {
+  const dx = h[0] - s[0], dy = h[1] - s[1], dz = h[2] - s[2], D = Math.hypot(dx, dy, dz) || 1e-4, dir = [dx / D, dy / D, dz / D];
+  const st = Math.min(1.15, Math.max(1, D / ((l1 + l2) * 0.98))); l1 *= st; l2 *= st; // lieber etwas strecken als eine Lücke
+  const Dc = clamp(D, Math.abs(l1 - l2) + 0.02, (l1 + l2) * 0.999);
+  const a = (l1 * l1 - l2 * l2 + Dc * Dc) / (2 * Dc), hh = Math.sqrt(Math.max(0, l1 * l1 - a * a));
+  const pd = pole[0] * dir[0] + pole[1] * dir[1] + pole[2] * dir[2];
+  let p0 = pole[0] - dir[0] * pd, p1 = pole[1] - dir[1] * pd, p2 = pole[2] - dir[2] * pd; const pl = Math.hypot(p0, p1, p2) || 1; p0 /= pl; p1 /= pl; p2 /= pl;
+  const e = [s[0] + dir[0] * a + p0 * hh, s[1] + dir[1] * a + p1 * hh, s[2] + dir[2] * a + p2 * hh];
+  const r = Math.min(D, l1 + l2);
+  return [e, [s[0] + dir[0] * r, s[1] + dir[1] * r, s[2] + dir[2] * r]];
+}
 function drawPlayer(p, t) {
   const dead = !p.alive; let base;
   if (dead) {
@@ -2166,34 +2307,108 @@ function drawPlayer(p, t) {
     const k = Math.min(1, age / 0.4);
     base = M.mul(M.mul(M.trans(p.pos[0], p.pos[1] + 0.13 * k, p.pos[2]), M.rotY(p.yaw)), M.rotX(k * k * 1.5));
   } else base = M.mul(M.trans(p.pos[0], p.pos[1], p.pos[2]), M.rotY(p.yaw));
-  const cr = (p.fl & 1) && !dead, off = cr ? -0.5 : 0, em = t < p.protUntil && !dead ? 0.45 : 0;
-  const hip = cr ? 0.3 : 0.76, sw = dead ? 0 : Math.sin(p.phase) * Math.min(1, p.speed / 5) * 0.75;
+  const em = t < p.protUntil && !dead ? 0.45 : 0;
+  const P3 = (m, x, y, z) => M.pt(m, x, y, z), o0 = P3(base, 0, 0, 0);
+  // Kleinteile nur aus der Nähe und nicht im Schattenpass zeichnen
+  const det = curProg === PW && Math.hypot(o0[0] - cam.p[0], o0[1] - cam.p[1], o0[2] - cam.p[2]) < 24;
+  const dirB = (x, y, z) => { const q = P3(base, x, y, z); return [q[0] - o0[0], q[1] - o0[1], q[2] - o0[2]]; };
+  const R = (m, x, y, z, sx, sy, sz, c, mt) => drawPrim(M.box(m, x, y, z, sx, sy, sz, TMP), PRIM.rbox, c, em, mt);
+  const SP = (m, x, y, z, sx, sy, sz, c, mt) => drawPrim(M.box(m, x, y, z, sx, sy, sz, TMP), PRIM.sph, c, em, mt);
+  const LB = (a, b, r, pr, c, mt) => drawPrim(limbM(a, b, r), pr, c, em, mt);
+  // Pose: ducken, rutschen, springen, laufen (weich überblendet)
+  const slK = dead ? 0 : smooth(p.slK || 0), airK = dead ? 0 : smooth(p.airK || 0) * (1 - slK);
+  const crK = (dead ? 0 : smooth(p.crK != null ? p.crK : (p.fl & 1 ? 1 : 0))) * (1 - slK);
+  const mv = dead ? 0 : Math.min(1, p.speed / 5) * (1 - slK) * (1 - 0.7 * airK), ph = p.phase;
+  const hipY = 0.92 - 0.5 * crK - 0.56 * slK - 0.1 * airK - Math.abs(Math.cos(ph)) * 0.035 * mv;
+  const lean = 0.07 * mv * (1 - crK) + 0.33 * crK - 0.3 * slK;
+  const U = M.mul(M.trans(0, hipY, 0), M.rotX(-lean)), UB = M.mul(base, U);
+  // Farben
+  const skin = CH.skins[Math.abs(p.id | 0) % CH.skins.length];
+  const jacket = mixC(p.col, [0.36, 0.36, 0.3], 0.28), helmet = mixC(p.colD, [0.3, 0.3, 0.25], 0.3), pants = mixC(CH.pants, p.col, 0.12);
+  // ---- Beine
+  const legP = [];
   for (const s of [-1, 1]) {
-    const lm = M.mul(M.mul(base, M.trans(s * 0.11, hip, 0)), M.rotX(sw * s));
-    drawBox(M.box(lm, 0, -hip / 2 + 0.06, 0, 0.17, hip - 0.1, 0.19, TMP), K.pants, em);
-    drawBox(M.box(lm, 0, -hip + 0.06, -0.03, 0.19, 0.12, 0.26, TMP), K.dark, em);
+    const th = s * Math.sin(ph) * 0.55 * mv, bend = mv * (0.12 + 0.85 * Math.max(0, s * Math.cos(ph))), L = 0.43;
+    const walk = [s * 0.11, hipY - L * Math.cos(th) - L * Math.cos(th - bend), -L * Math.sin(th) - L * Math.sin(th - bend)];
+    const crouch = s < 0 ? [-0.14, 0.07, -0.24] : [0.15, 0.07, 0.17];
+    const slide = s < 0 ? [-0.1, 0.1, -0.76] : [0.03, 0.06, -0.3];
+    const air = [s * 0.12, hipY - 0.6, 0.1 + s * 0.05];
+    let a = mixC(walk, crouch, crK); a = mixC(a, slide, slK); a = mixC(a, air, airK);
+    const pole = slK > 0.5 && s > 0 ? dirB(0.8, -0.2, -0.6) : dirB(s * 0.18, 0.1, -1);
+    const hip = P3(UB, s * 0.1, -0.01, 0), [knee, ank] = ik2(hip, P3(base, a[0], a[1], a[2]), L, L, pole);
+    legP.push([s, hip, knee, ank]);
   }
-  drawBox(M.box(base, 0, 1.07 + off, 0, 0.46, 0.62, 0.25, TMP), p.col, em);
-  drawBox(M.box(base, 0, 1.12 + off, 0, 0.5, 0.42, 0.3, TMP), K.vest, em);
-  drawBox(M.box(base, -0.1, 1.05 + off, -0.16, 0.12, 0.14, 0.04, TMP), K.dark2, em);
-  drawBox(M.box(base, 0.1, 1.05 + off, -0.16, 0.12, 0.14, 0.04, TMP), K.dark2, em);
-  drawBox(M.box(base, 0, 1.1 + off, 0.2, 0.34, 0.38, 0.12, TMP), p.colD, em);
-  drawBox(M.box(base, 0, 0.8 + off, 0, 0.48, 0.08, 0.27, TMP), K.dark, em);
-  const pitch = dead ? 0 : p.pitch;
-  const hm = M.mul(M.mul(base, M.trans(0, 1.4 + off, 0)), M.rotX(pitch * 0.6));
-  drawBox(M.box(hm, 0, 0.17, 0, 0.26, 0.27, 0.26, TMP), K.skin, em);
-  drawBox(M.box(hm, 0, 0.3, 0.01, 0.31, 0.12, 0.31, TMP), p.colD, em);
-  drawBox(M.box(hm, 0, 0.245, -0.12, 0.3, 0.03, 0.08, TMP), p.colD, em);
-  drawBox(M.box(hm, 0, 0.19, -0.135, 0.2, 0.05, 0.01, TMP), K.black, em);
-  const rec = dead ? 0 : Math.max(0, 1 - (t - p.fireT) * 9) * 0.06;
-  let am = M.mul(M.mul(base, M.trans(0, 1.3 + off, 0)), M.rotX(pitch));
+  for (const [s, hip, knee, ank] of legP) {
+    SP(IDENT, hip[0], hip[1], hip[2], 0.19, 0.19, 0.19, pants, 31);
+    LB(hip, knee, 0.088, PRIM.tcyl, pants, 31);
+    LB(knee, ank, 0.07, PRIM.tcyl, pants, 31);
+    const kd = dirB(0, 0, -1), kp = [knee[0] + kd[0] * 0.05, knee[1] + kd[1] * 0.05, knee[2] + kd[2] * 0.05];
+    if (det) SP(IDENT, kp[0], kp[1], kp[2], 0.12, 0.13, 0.1, CH.pad, 33);
+    // Stiefel: im Rutschen zeigt die Spitze des vorderen Fußes nach oben
+    const fm = M.mul(M.mul(M.trans(ank[0], ank[1], ank[2]), M.mul(M.rotY(p.yaw), dead ? M.rotX(Math.min(1, (t - p.deadAt) / 0.4) ** 2 * 1.5) : IDENT)), M.rotX(slK * (s < 0 ? 1.0 : 0.25) + airK * -0.3));
+    R(fm, 0, 0.0, -0.035, 0.125, 0.15, 0.27, CH.boot, 33);
+    if (det) R(fm, 0, -0.06, -0.035, 0.135, 0.04, 0.29, CH.pad, 33);
+  }
+  // ---- Rumpf (Hüfte bis Schultern) – Rahmen U; Oberkörper leicht zur Waffe gedreht
+  const key = dead ? null : remoteKey(p), w = key ? WEAPONS[key] : null, long = w && !w.melee && w.cls !== 'pistol' && p.slot < 3;
+  const C = M.mul(UB, M.rotY(long ? 0.2 : 0.05));
+  R(UB, 0, 0.08, 0.005, 0.36, 0.2, 0.24, pants, 31);
+  R(UB, 0, 0.17, 0, 0.4, 0.07, 0.27, CH.strap, 33);
+  if (det) { R(UB, 0, 0.17, -0.135, 0.07, 0.05, 0.02, CH.metal, 14); for (const s of [-1, 1]) R(UB, s * 0.19, 0.12, 0.05, 0.07, 0.11, 0.1, CH.vest, 30); }
+  R(C, 0, 0.27, 0, 0.35, 0.22, 0.23, jacket, 31);
+  R(C, 0, 0.44, 0, 0.46, 0.26, 0.27, jacket, 31);
+  // Plattenträger mit Gurtband, Magazintaschen, Funkgerät
+  R(C, 0, 0.3, 0, 0.41, 0.13, 0.26, CH.vest, 34);
+  R(C, 0, 0.42, -0.12, 0.36, 0.29, 0.07, CH.vest, 34);
+  R(C, 0, 0.43, 0.12, 0.36, 0.31, 0.07, CH.vest, 34);
+  if (det) {
+    for (const x of [-0.095, 0, 0.095]) { R(C, x, 0.33, -0.165, 0.078, 0.12, 0.05, CH.vest, 30); R(C, x, 0.4, -0.165, 0.05, 0.03, 0.035, K.dark, 0); }
+    R(C, -0.11, 0.5, -0.16, 0.08, 0.09, 0.04, CH.strap, 33);
+    for (const s of [-1, 1]) R(C, s * 0.12, 0.565, 0, 0.08, 0.035, 0.27, CH.vest, 34);
+  }
+  // Rucksack in Spielerfarbe, Antenne
+  R(C, 0, 0.41, 0.2, 0.29, 0.32, 0.11, p.colD, 30);
+  if (det) R(C, 0, 0.5, 0.26, 0.24, 0.06, 0.02, CH.strap, 33);
+  if (det) LB(P3(C, -0.1, 0.55, 0.22), P3(C, -0.1, 0.92, 0.27), 0.006, PRIM.cyl, K.black, 0);
+  // ---- Kopf: aufrecht (Rumpfneigung nicht mitmachen), nickt mit dem Blick
+  const nk = P3(UB, 0, 0.58, 0), pitch = dead ? 0 : p.pitch;
+  const Hd = M.mul(M.mul(M.mul(M.trans(nk[0], nk[1], nk[2]), M.rotY(p.yaw)), dead ? M.rotX(Math.min(1, (t - p.deadAt) / 0.4) ** 2 * 1.5) : IDENT), M.rotX(pitch * 0.55));
+  drawPrim(M.box(Hd, 0, 0.0, 0, 0.13, 0.1, 0.13, TMP), PRIM.cyl, skin, em, 32);
+  drawPrim(M.box(Hd, 0, -0.005, 0, 0.17, 0.08, 0.17, TMP), PRIM.cyl, CH.gaiter, em, 30);
+  SP(Hd, 0, 0.1, 0, 0.205, 0.25, 0.225, skin, 32);
+  R(Hd, 0, 0.04, -0.03, 0.2, 0.1, 0.19, CH.gaiter, 30);
+  if (det) { SP(Hd, 0, 0.115, -0.1, 0.05, 0.06, 0.05, skin, 32); drawPrim(M.box(Hd, 0, 0.14, 0.005, 0.226, 0.028, 0.246, TMP), PRIM.cyl, CH.strap, em, 33); }
+  R(Hd, 0, 0.14, -0.1, 0.19, 0.068, 0.055, K.black, 33);
+  R(Hd, 0, 0.14, -0.126, 0.165, 0.048, 0.012, CH.gog, 9);
+  // Helm mit Rand, Gehörschutz und Nachtsichtaufnahme
+  SP(Hd, 0, 0.205, 0.012, 0.268, 0.2, 0.288, helmet, 31);
+  drawPrim(M.box(Hd, 0, 0.165, 0.012, 0.272, 0.025, 0.292, TMP), PRIM.cyl, helmet, em, 31);
+  if (det) {
+    for (const s of [-1, 1]) drawPrim(M.mul(M.mul(Hd, M.trans(s * 0.115, 0.1, 0.005)), M.box(M.rotZ(Math.PI / 2), 0, 0, 0, 0.085, 0.035, 0.085, LIMB)), PRIM.cyl, CH.pad, em, 33);
+    R(Hd, 0, 0.24, -0.135, 0.06, 0.045, 0.03, K.dark, 33);
+  }
+  // ---- Waffe und Arme
+  const sh = P3(U, 0.2, 0.49, 0), rec = dead ? 0 : Math.max(0, 1 - (t - p.fireT) * 9) * 0.06;
+  let am = M.mul(M.mul(base, M.trans(0, sh[1] - 0.1, sh[2])), M.rotX(pitch));
   if (p.rl > 0.01) am = M.mul(M.mul(am, M.rotZ(0.5 * p.rl)), M.rotX(-0.35 * p.rl + Math.sin(t * 9) * 0.05 * p.rl));
-  drawBox(M.box(am, -0.22, -0.04, -0.2 + rec, 0.11, 0.11, 0.46, TMP), p.col, em);
-  drawBox(M.box(am, 0.2, -0.04, -0.24 + rec, 0.11, 0.11, 0.5, TMP), p.col, em);
-  if (!dead) {
-    const key = remoteKey(p);
-    drawWeapon(M.mul(am, M.trans(0.1, -0.02, -0.5 + rec)), key, p.lo && p.lo.att[key], null, em, null, p.lo && p.lo.skin && p.lo.skin[key]);
+  const pistol = w && w.cls === 'pistol', WP = M.mul(am, M.trans(pistol ? 0.04 : 0.11, pistol ? 0.08 : -0.02, (pistol ? -0.44 : long ? -0.3 : -0.32) + rec));
+  const G = key ? GUN[key] : null;
+  const gripR = G && G.grip ? P3(WP, 0, G.grip[0], G.grip[1]) : P3(C, 0.17, 0.3, -0.18);
+  const hp = key ? handPos(key, p.lo && p.lo.att[key]) : null;
+  const gripL = hp ? P3(WP, hp[0], hp[1], hp[2]) : P3(C, -0.16, 0.34, -0.17);
+  for (const s of [-1, 1]) {
+    const S0 = P3(C, s * 0.2, 0.49, 0), tg = s > 0 ? gripR : gripL;
+    const [el, hd] = ik2(S0, tg, 0.3, 0.28, dirB(s * 0.65, -1, 0.25));
+    SP(IDENT, S0[0], S0[1], S0[2], 0.15, 0.15, 0.15, jacket, 31);
+    LB(S0, el, 0.064, PRIM.tcyl, jacket, 31);
+    const b0 = [S0[0] + (el[0] - S0[0]) * 0.3, S0[1] + (el[1] - S0[1]) * 0.3, S0[2] + (el[2] - S0[2]) * 0.3], b1 = [S0[0] + (el[0] - S0[0]) * 0.52, S0[1] + (el[1] - S0[1]) * 0.52, S0[2] + (el[2] - S0[2]) * 0.52];
+    LB(b0, b1, 0.067, PRIM.cyl, p.col, 30); // Armbinde in Spielerfarbe
+    if (det) SP(IDENT, el[0], el[1], el[2], 0.115, 0.115, 0.115, CH.pad, 33);
+    LB(el, hd, 0.054, PRIM.tcyl, jacket, 31);
+    const fx = hd[0] - el[0], fy = hd[1] - el[1], fz = hd[2] - el[2], fl = Math.hypot(fx, fy, fz) || 1;
+    LB([hd[0] - fx / fl * 0.02, hd[1] - fy / fl * 0.02, hd[2] - fz / fl * 0.02], [hd[0] + fx / fl * 0.085, hd[1] + fy / fl * 0.085, hd[2] + fz / fl * 0.085], 0.046, PRIM.rbox, CH.glove, 33);
   }
+  if (!dead && key) drawWeapon(WP, key, p.lo && p.lo.att[key], null, em, null, p.lo && p.lo.skin && p.lo.skin[key]);
 }
 // Pose und Animation der eigenen Waffe
 function vmPose(t) {
@@ -2208,6 +2423,8 @@ function vmPose(t) {
   if (!me.onGround) P.y += clamp(me.v[1] * 0.004, -0.03, 0.03) * bobK;
   const spr = smooth(me.sprintT);
   if (spr > 0) { P.x -= 0.03 * spr; P.y -= 0.05 * spr + Math.abs(Math.sin(me.bob)) * 0.012 * spr; P.rx -= 0.28 * spr; P.ry += 0.55 * spr; P.rz -= 0.18 * spr; }
+  const sl = smooth(me.slideK || 0) * (1 - 0.8 * a);
+  if (sl > 0) { P.rz += 0.16 * sl; P.x -= 0.015 * sl; P.y -= 0.012 * sl; P.rx += 0.04 * sl; }
   const sw = smooth((t - me.switchT) / 0.3);
   P.y -= (1 - sw) * 0.3; P.rx -= (1 - sw) * 0.7;
   const kick = Math.max(0, 1 - (t - me.fireT) * 10);
@@ -2278,8 +2495,17 @@ function vmPose(t) {
   return { key, mk: mk_, G, st, P, an, hand, hide: gripHide };
 }
 function drawArm(m, hp, sleeve, right) {
-  drawBox(M.box(m, hp[0], hp[1], hp[2], 0.06, 0.06, 0.08, TMP), K.glove);
-  drawBox(M.box(m, hp[0] + (right ? 0.012 : -0.07), hp[1] - (right ? 0.06 : 0.05), hp[2] + (right ? 0.2 : 0.17), 0.075, 0.075, right ? 0.34 : 0.32, TMP), sleeve);
+  // Handschuh mit Knöcheln, Bündchen und Tarnärmel (Ärmel als verjüngte Röhre vom Handgelenk zum Ellbogen)
+  const sc = Math.hypot(m[0], m[1], m[2]), sl = mixC(sleeve, [0.36, 0.36, 0.3], 0.28);
+  drawPrim(M.box(m, hp[0], hp[1] - 0.004, hp[2] + 0.006, 0.066, 0.072, 0.095, TMP), PRIM.rbox, CH.glove, 0, 33);
+  drawPrim(M.box(m, hp[0] + (right ? -0.03 : 0.03), hp[1] + 0.012, hp[2] - 0.01, 0.03, 0.05, 0.07, TMP), PRIM.rbox, CH.pad, 0, 33);
+  const ex = right ? 0.012 : -0.07, ey = right ? -0.06 : -0.05, ez = right ? 0.2 : 0.17, len = right ? 0.34 : 0.32;
+  const w0 = M.pt(m, hp[0] + ex * 0.15, hp[1] + ey * 0.15 - 0.004, hp[2] + 0.04), w1 = M.pt(m, hp[0] + ex * 0.3, hp[1] + ey * 0.3, hp[2] + 0.075);
+  const e1 = M.pt(m, hp[0] + ex * 2, hp[1] + ey * 2, hp[2] + ez - len / 2 + len);
+  drawPrim(limbM(w0, w1, 0.037 * sc), PRIM.cyl, CH.strap, 0, 33);
+  drawPrim(limbM(e1, w1, 0.047 * sc), PRIM.tcyl, sl, 0, 31);
+  const b0 = M.pt(m, hp[0] + ex * 1.6, hp[1] + ey * 1.6, hp[2] + 0.36), b1 = M.pt(m, hp[0] + ex * 1.75, hp[1] + ey * 1.75, hp[2] + 0.42);
+  drawPrim(limbM(b0, b1, 0.05 * sc), PRIM.cyl, sleeve, 0, 30);
 }
 function drawViewmodel(t, camW, lenses) {
   if (!me.alive || overlayNow()) return null;
@@ -2347,6 +2573,13 @@ function frame() {
       let dy = b.yaw - a.yaw; while (dy > Math.PI) dy -= 2 * Math.PI; while (dy < -Math.PI) dy += 2 * Math.PI;
       p.yaw = a.yaw + dy * k; p.pitch = lerp(a.pitch, b.pitch, k); p.fl = b.fl; p.slot = b.slot;
       p.rl = clamp(p.rl + ((p.fl & 8) ? 5 : -5) * dt, 0, 1);
+      // Posen weich überblenden: ducken, rutschen, in der Luft
+      p.crK = clamp((p.crK || 0) + ((p.fl & 1) && !(p.fl & 16) ? 7 : -7) * dt, 0, 1);
+      p.slK = clamp((p.slK || 0) + ((p.fl & 16) ? 9 : -5) * dt, 0, 1);
+      p.airK = clamp((p.airK || 0) + ((p.fl & 4) ? 6 : -9) * dt, 0, 1);
+      if ((p.fl & 16) && !p.wasSl) Snd.slide(p.pos, 0.8);
+      p.wasSl = !!(p.fl & 16);
+      if (p.wasSl && Math.random() < dt * 25) slideDust(p.pos, [(p.pos[0] - (p.prev || p.pos)[0]) / dt, 0, (p.pos[2] - (p.prev || p.pos)[2]) / dt], 1);
       if (p.prev) { const sp = Math.hypot(p.pos[0] - p.prev[0], p.pos[2] - p.prev[2]) / dt; p.speed = lerp(p.speed, sp, 0.2); const ph = p.phase; p.phase += p.speed * dt * 2.1; if (p.speed > 4.2 && Math.floor(ph / Math.PI) !== Math.floor(p.phase / Math.PI)) Snd.step(p.pos, 0.3); }
       p.prev = p.pos;
     }
@@ -2374,7 +2607,7 @@ function frame() {
   const W = canvas.width, H = canvas.height, asp = W / H;
   let eye, yaw, pitch;
   const key = curKey(), st = key && me.alive ? stOf(key) : null;
-  curFov = SET.fov / (st ? lerp(1, st.zoom, smooth(me.ads)) : 1);
+  curFov = SET.fov / (st ? lerp(1, st.zoom, smooth(me.ads)) : 1) + (me.alive ? 6 * smooth(me.slideK || 0) * (1 - smooth(me.ads)) : 0);
   if (joined && me.everSpawned) {
     if (me.alive) { eye = eyePos(); yaw = me.yaw; pitch = me.pitch; }
     else {
@@ -2387,6 +2620,10 @@ function frame() {
     yaw += (Math.random() - 0.5) * me.shake * 0.05; pitch += (Math.random() - 0.5) * me.shake * 0.05;
   } else { const a = t * 0.05, R = MAP.HX * 0.9; eye = [Math.sin(a) * R, MAP.HX * 0.42, Math.cos(a) * R * 0.85]; yaw = a; pitch = -0.38; }
   const b = basis(yaw, pitch), fovR = curFov * Math.PI / 180;
+  if (me.alive && me.slideK > 0) { // beim Rutschen kippt die Kamera leicht zur Seite
+    const rl = 0.075 * smooth(me.slideK) * (1 - 0.6 * smooth(me.ads)), c = Math.cos(rl), s = Math.sin(rl), r = b.r, u = b.u;
+    b.r = [r[0] * c + u[0] * s, r[1] * c + u[1] * s, r[2] * c + u[2] * s]; b.u = [u[0] * c - r[0] * s, u[1] * c - r[1] * s, u[2] * c - r[2] * s];
+  }
   cam.p = eye; cam.r = b.r; cam.yaw = yaw; cam.pitch = pitch;
   const proj = M.persp(fovR, asp, 0.06, 500), view = viewMatrix(eye, b), vp = M.mul(proj, view);
   const env = MAP.env, sun = env.sun;
@@ -2562,7 +2799,7 @@ function netSend(t) {
   if (!me.alive || t - lastSend < 1 / 30) return;
   lastSend = t;
   const r = v => Math.round(v * 100) / 100;
-  send({ t: 's', p: [r(me.p[0]), r(me.p[1]), r(me.p[2])], y: Math.round(me.yaw * 1000) / 1000, x: Math.round(me.pitch * 1000) / 1000, f: (me.crouch ? 1 : 0) | (me.ads > 0.5 ? 2 : 0) | (me.onGround ? 0 : 4) | (me.reload ? 8 : 0), w: me.slot });
+  send({ t: 's', p: [r(me.p[0]), r(me.p[1]), r(me.p[2])], y: Math.round(me.yaw * 1000) / 1000, x: Math.round(me.pitch * 1000) / 1000, f: (me.crouch ? 1 : 0) | (me.ads > 0.5 ? 2 : 0) | (me.onGround ? 0 : 4) | (me.reload ? 8 : 0) | (me.slide ? 16 : 0), w: me.slot });
 }
 window.addEventListener('error', e => { if (!joined) $('err').textContent = 'Fehler: ' + e.message; });
 
