@@ -683,6 +683,8 @@ const GUN = {
     [0.04, 0.03, 0.06, 0.05, 0.018, 0.018, K.steel, 'bolt'], [0, -0.07, -0.08, 0.035, 0.08, 0.08, K.black, 'mag'], [0, 0, 0.3, 0.05, 0.1, 0.28, K.tan],
     [0, -0.07, 0.07, 0.035, 0.1, 0.05, K.dark]],
     sightY: 0.08, irz: -0.06, rail: [0.0625, -0.06], muz: [0.035, -1.13], under: [-0.025, -0.4], hand: [0, -0.05, -0.4], grip: [-0.07, 0.07], magB: [-0.11, -0.08] },
+  bow: { parts: [[0, 0, 0.08, 0.03, 1.2, 0.2, K.wood], [0, 0, -0.45, 0.01, 0.01, 0.78, K.tan]], grip: [0, 0.17], hand: [0, 0, 0], sightY: 0.02, irz: 0, rail: [0.02, 0], muz: [0, -0.6], under: [0, 0], magB: [0, 0] },
+  sword: { parts: [[0, 0, -0.42, 0.012, 0.22, 1.05, K.steel]], grip: [0, 0] },
   knife: { parts: [[0, 0.03, -0.17, 0.008, 0.042, 0.2, K.gold], [0, 0.005, -0.03, 0.026, 0.03, 0.1, K.dark], [0, 0.01, -0.085, 0.012, 0.07, 0.014, K.gold]],
     grip: [0.005, -0.03] },
   he: { parts: [[0, 0, -0.04, 0.075, 0.09, 0.075, K.green], [0, 0.06, -0.04, 0.035, 0.03, 0.035, K.steel]], grip: [-0.02, -0.04] },
@@ -745,6 +747,8 @@ function drawWeapon(P, key, att, an, emis, lenses, skin) {
   an = an || {};
   const F = skin ? S.FINISHES[skin] : null;
   if (F && curProg === PW) gl.uniform3fv(PW.u.uCol2, F.c2);
+  if (key === 'bow') { drawBowModel(P, an.draw || 0, an.arrow !== false, emis, F); return; }
+  if (key === 'sword') { drawSwordModel(P, emis, F); return; }
   const mesh = !!MD.guns[key];
   let optic = att && att.sight && att.sight !== 'iron' ? att.sight : null;
   if (mesh && !att && MD.guns[key].scope) optic = 'scope';
@@ -841,6 +845,12 @@ const Snd = (() => {
       noise(o, t, 0.03, 6000, 3000, p[2] * 0.5, 'highpass');
     }),
     knife: A((t, pos) => { const o = out(pos, 20); if (o) noise(o, t, 0.16, 900, 4500, 0.35, 'bandpass'); }),
+    sword: A((t, pos) => { const o = out(pos, 24); if (!o) return; noise(o, t, 0.28, 500, 3200, 0.42, 'bandpass'); tone(o, t + 0.02, 0.2, 2400, 1900, 0.03, 'sine'); }),
+    bow: A((t, pos, k) => { const o = out(pos, 40); if (!o) return; k = k || 1; tone(o, t, 0.22, 210, 130, 0.35 * k, 'triangle'); noise(o, t, 0.12, 2600, 900, 0.22 * k, 'bandpass'); }),
+    bowDraw: A(t => { const o = out(); noise(o, t, 0.45, 380, 760, 0.07, 'bandpass'); }),
+    nock: A(t => { clk(t, 1600, 900, 0.25, 0.04); }),
+    thunk: A((t, pos) => { const o = out(pos, 30); if (!o) return; noise(o, t, 0.09, 1200, 300, 0.35, 'lowpass'); tone(o, t, 0.08, 240, 120, 0.2, 'sine'); }),
+    emote: A((t, pos, i) => { const o = out(pos, 30); if (!o) return; const f = i ? 784 : 659; tone(o, t, 0.12, f, f, 0.12, 'square'); tone(o, t, 0.16, f / 2, f / 2, 0.1, 'triangle'); }),
     magout: A(t => { clk(t, 2200, 1200, 0.35); clk(t + 0.05, 900, 500, 0.25, 0.05); }),
     magin: A(t => { clk(t, 1800, 900, 0.45, 0.04); clk(t + 0.06, 3200, 2000, 0.35); }),
     charge: A(t => { clk(t, 2600, 1500, 0.4); clk(t + 0.12, 3600, 2400, 0.45); }),
@@ -928,7 +938,8 @@ function setSlot(n, t) {
   if (!me.alive || n === me.slot) return;
   if (n >= 3) { if (me.nades[NADE_KEYS[n - 3]] <= 0) return; }
   else { if (!curKey(n)) return; if (n === 2 && curKey(0) === 'knife') return; }
-  me.lastSlot = me.slot; me.slot = n; me.switchT = t; me.reload = null; me.autoBack = 0; me.ads = 0;
+  if (me.emote) endEmote();
+  me.lastSlot = me.slot; me.slot = n; me.switchT = t; me.reload = null; me.autoBack = 0; me.ads = 0; me.draw = 0; me.drawing = false;
   if (!SET.adsHold) me.adsWant = false;
   me.nextFire = Math.max(me.nextFire, t + 0.3);
   Snd.click();
@@ -942,7 +953,7 @@ function setLevel(lvl, t) {
 }
 function resetMe(p, yaw, lvl, lo, t) {
   me.lo = S.sanitizeLoadout(lo || savedLo);
-  me.p = [p[0], p[1], p[2]]; me.v = [0, 0, 0]; me.yaw = yaw; me.pitch = 0; me.onGround = true; me.crouch = false; me.slide = false; me.slideK = 0; me.slideCd = 0;
+  me.p = [p[0], p[1], p[2]]; me.v = [0, 0, 0]; me.yaw = yaw; me.pitch = 0; me.onGround = true; me.crouch = false; me.slide = false; me.slideK = 0; me.slideCd = 0; me.emote = null; me.draw = 0; me.drawing = false;
   me.alive = true; me.everSpawned = true; me.hp = 100; me.visY = p[1]; me.eyeH = PLAYER.EYE; me.nades = { he: 1, flash: 1, smoke: 1 };
   me.recoilAcc = 0; me.flashUntil = 0; me.shake = 0; me.protUntil = t + 1.8; me.loAt = 0; me.adsWant = false; me.ads = 0;
   me.lastSlot = mode !== 'gungame' ? 1 : 2;
@@ -1018,7 +1029,7 @@ function applyCfg(map, md, limit, kpl) {
 // ============================================================= Zombies (Client)
 const ZB = { wave: 0, phase: 0, left: 0, next: 0, list: new Map(), corpses: [], turrets: new Map(), coins: 0, groanT: 0 };
 function zClear() { ZB.wave = 0; ZB.phase = 0; ZB.left = 0; ZB.list.clear(); ZB.corpses = []; ZB.turrets.clear(); }
-function zFill(sl) { const k = curKey(sl); if (!k || WEAPONS[k].melee) { me.res[sl] = 0; return; } me.res[sl] = stOf(k).mag * 5; }
+function zFill(sl) { const k = curKey(sl); if (!k || WEAPONS[k].melee) { me.res[sl] = 0; return; } me.res[sl] = k === 'bow' ? 30 : stOf(k).mag * 5; }
 const NET = {
   welcome(m, t) {
     applyCfg(m.map, m.mode, m.limit, m.kpl);
@@ -1092,7 +1103,8 @@ const NET = {
   shot(m, t) {
     const p = players.get(m.id); if (!p || !p.alive) return;
     p.fireT = t; p.protUntil = 0;
-    if (m.w === 'knife') { Snd.knife(p.pos); return; }
+    if (WEAPONS[m.w] && WEAPONS[m.w].melee) { if (m.w === 'sword') Snd.sword(p.pos); else Snd.knife(p.pos); return; }
+    if (m.a && Array.isArray(m.a.o) && Array.isArray(m.a.v)) { addArrow(m.a.o, m.a.v, false, 0, p.id); Snd.bow(m.a.o, 0.8); return; }
     const g = gunPos(p);
     for (const e of m.e) { if (!m.s) addTracer(g, e); impactFx(e, null); }
     Snd.shot(m.w, g, !!m.s);
@@ -1335,9 +1347,10 @@ function fireGun(t, key, w, st) {
 }
 function knifeAttack(t, w) {
   me.nextFire = t + 60 / w.rpm; me.swingT = t; me.protUntil = 0;
-  Snd.knife();
+  const sword = w.cls === 'sword';
+  if (sword) Snd.sword(); else Snd.knife();
   const eye = eyePos(); let best = null;
-  for (const off of [0, -0.14, 0.14, -0.28, 0.28]) {
+  for (const off of sword ? [0, -0.16, 0.16, -0.32, 0.32, -0.48, 0.48] : [0, -0.14, 0.14, -0.28, 0.28]) {
     const b = basis(me.yaw + off, me.pitch);
     const mh = S.rayBoxes(eye[0], eye[1], eye[2], b.f[0], b.f[1], b.f[2], w.range);
     const lim = mh ? mh.t : w.range;
@@ -1355,6 +1368,189 @@ function knifeAttack(t, w) {
   }
   if (best) bloodFx(best.p);
   send({ t: 'shot', w: me.slot, o: eye, e: [], hits: best ? [best.zid ? { zid: best.zid, z: 1, p: best.p } : { id: best.id, z: 1, p: best.p }] : [] });
+}
+// ------------------------------------------------------- Bogen und Pfeile
+// Maus halten = spannen (0 … 1 in w.drawT Sekunden), loslassen = Pfeil. Der Pfeil fliegt als Geschoss mit Fallkurve;
+// trifft er, meldet der Schütze den Treffer ('ahit'), der Host prüft ihn gegen die gemerkte Flugbahn.
+const BOW = { BRACE: 0.15, PULL: 0.42 };
+let arrows = [], arrowSeq = 0;
+function addArrow(o, v, mine, id, owner) {
+  if (arrows.length > 60) arrows.shift();
+  const sp = Math.hypot(v[0], v[1], v[2]) || 1;
+  arrows.push({ p: o.slice(), v: v.slice(), d: [v[0] / sp, v[1] / sp, v[2] / sp], t0: now(), mine, id, owner, stuck: 0 });
+}
+function bowTick(t, dt, key, w, st, edge) {
+  if (me.reload) { me.draw = 0; me.drawing = false; return; }
+  if (me.ammo[me.slot] <= 0) {
+    me.draw = 0; me.drawing = false;
+    if (mode !== 'zombies' || me.res[me.slot] > 0) startReload(t); else if (edge) { Snd.dry(); startReload(t); }
+    return;
+  }
+  if (mouseDown) {
+    if (!me.drawing) { me.drawing = true; Snd.bowDraw(); }
+    me.draw = Math.min(1, (me.draw || 0) + dt / w.drawT);
+  } else if (me.drawing) {
+    if (me.draw >= 0.15) shootArrow(t, key, w, st); else { me.drawing = false; me.draw = 0; }
+  }
+}
+function shootArrow(t, key, w, st) {
+  const k = clamp(me.draw, 0.15, 1);
+  me.ammo[me.slot]--; me.nextFire = t + 60 / w.rpm; me.fireT = t; me.protUntil = 0; me.draw = 0; me.drawing = false;
+  const eye = eyePos(), b = basis(me.yaw, me.pitch), an = Math.random() * 6.283, r = me.spreadNow * (Math.random() + Math.random()) * 0.7;
+  let dx = b.f[0] + (b.r[0] * Math.cos(an) + b.u[0] * Math.sin(an)) * r, dy = b.f[1] + b.u[1] * Math.sin(an) * r, dz = b.f[2] + (b.r[2] * Math.cos(an) + b.u[2] * Math.sin(an)) * r;
+  const l = Math.hypot(dx, dy, dz), sp = w.arrow * (0.4 + 0.6 * k);
+  const v = [dx / l * sp, dy / l * sp, dz / l * sp].map(x => Math.round(x * 100) / 100), id = ++arrowSeq;
+  addArrow(eye, v, true, id, myId);
+  if (RG.st === 'run') RG.shots++;
+  Snd.bow(null, 0.6 + 0.4 * k);
+  send({ t: 'shot', w: me.slot, o: eye, e: [], hits: [], a: { id, v, k: Math.round(k * 100) / 100 } });
+  startReload(t); // nächsten Pfeil einlegen
+}
+function stepArrows(t, dt) {
+  for (let i = arrows.length - 1; i >= 0; i--) {
+    const A = arrows[i];
+    if (A.stuck) { if (t - A.stuck > 8) arrows.splice(i, 1); continue; }
+    if (t - A.t0 > 6 || A.p[1] < -5) { arrows.splice(i, 1); continue; }
+    A.v[1] -= S.ARROW_G * dt;
+    const sp = Math.hypot(A.v[0], A.v[1], A.v[2]), step = sp * dt, d = [A.v[0] / sp, A.v[1] / sp, A.v[2] / sp], o = A.p;
+    A.d = d;
+    const mh = S.rayBoxes(o[0], o[1], o[2], d[0], d[1], d[2], step);
+    let best = mh ? mh.t : step, hit = null, zone = 1, zh = null;
+    for (const p of players.values()) {
+      if (p.id === A.owner || !p.alive) continue;
+      const rr = S.rayPlayer(o[0], o[1], o[2], d[0], d[1], d[2], p.pos, p.fl & 1);
+      if (rr && rr.t < best) { best = rr.t; hit = p; zone = rr.zone; }
+    }
+    if (A.mine) for (const z of ZB.list.values()) {
+      const sc = S.ZTYPES[z.type].s, o2 = [z.pos[0] + (o[0] - z.pos[0]) / sc, z.pos[1] + (o[1] - z.pos[1]) / sc, z.pos[2] + (o[2] - z.pos[2]) / sc];
+      const rr = S.rayPlayer(o2[0], o2[1], o2[2], d[0], d[1], d[2], z.pos, 0);
+      if (rr && rr.t * sc < best) { best = rr.t * sc; hit = null; zh = { z, zone: rr.zone }; }
+    }
+    const th = A.mine ? rangeRay(o, d[0], d[1], d[2], best) : null;
+    if (th) { best = th.t; hit = null; zh = null; }
+    const end = [o[0] + d[0] * best, o[1] + d[1] * best, o[2] + d[2] * best];
+    if (hit || zh) {
+      bloodFx(end); arrows.splice(i, 1);
+      if (A.mine) send({ t: 'ahit', a: A.id, hits: [hit ? { id: hit.id, z: zone, p: end.map(v => Math.round(v * 100) / 100) } : { zid: zh.z.id, z: zh.zone, p: end.map(v => Math.round(v * 100) / 100) }] });
+      continue;
+    }
+    if (th || mh) { // steckt in Wand oder Scheibe
+      A.p = end; A.stuck = t;
+      if (th) rangeHit(th, t); else impactFx(end, null);
+      Snd.thunk(end);
+      continue;
+    }
+    A.p = [o[0] + A.v[0] * dt, o[1] + A.v[1] * dt, o[2] + A.v[2] * dt];
+  }
+}
+function drawArrows() {
+  const t = now();
+  for (const A of arrows) {
+    if (!A.stuck && t - A.t0 < 0.04 && A.mine) continue; // nicht direkt vor der eigenen Linse
+    const d = A.d, tip = A.p, tail = [tip[0] - d[0] * 0.75, tip[1] - d[1] * 0.75, tip[2] - d[2] * 0.75];
+    drawPrim(limbM(tail, tip, 0.006), PRIM.cyl, [0.62, 0.5, 0.33], 0, 30);
+    drawPrim(limbM([tip[0] - d[0] * 0.03, tip[1] - d[1] * 0.03, tip[2] - d[2] * 0.03], [tip[0] + d[0] * 0.04, tip[1] + d[1] * 0.04, tip[2] + d[2] * 0.04], 0.012), PRIM.rbox, K.steel2, 0, 14);
+    drawPrim(limbM([tail[0] + d[0] * 0.02, tail[1] + d[1] * 0.02, tail[2] + d[2] * 0.02], [tail[0] + d[0] * 0.13, tail[1] + d[1] * 0.13, tail[2] + d[2] * 0.13], 0.016), PRIM.rbox, [0.8, 0.16, 0.1], 0, 30);
+  }
+}
+// Bogenmodell: Griffstück im Ursprung, Wurfarme nach oben/unten, Sehne hinten (+z), Pfeil zeigt nach -z
+function drawBowModel(P, dr, arrow, emis, F) {
+  const wood = F ? F.c : [0.45, 0.27, 0.13], wm = F ? F.m : 30;
+  const L = 0.6 - 0.05 * dr, zt = BOW.BRACE + 0.08 * dr, nz = BOW.BRACE + BOW.PULL * dr;
+  const pt = (x, y, z) => M.pt(P, x, y, z), sc = Math.hypot(P[0], P[1], P[2]);
+  drawPrim(M.box(P, 0, 0, 0.012, 0.034, 0.22, 0.048, TMP), PRIM.rbox, [0.24, 0.14, 0.07], emis, 30);
+  drawPrim(M.box(P, 0, -0.01, 0.014, 0.042, 0.09, 0.056, TMP), PRIM.rbox, [0.13, 0.09, 0.07], emis, 33);
+  for (const s of [-1, 1]) {
+    let prev = pt(0, s * 0.09, 0.03);
+    for (let i = 1; i <= 6; i++) {
+      const u = i / 6, y = 0.09 + (L - 0.09) * u, z = 0.03 + (zt - 0.03) * Math.pow(u, 1.7) - 0.025 * Math.sin(u * Math.PI) * (1 - dr * 0.5);
+      const cur = pt(0, s * y, z);
+      drawPrim(limbM(prev, cur, (0.017 - 0.008 * u) * sc), PRIM.cyl, wood, emis, wm);
+      prev = cur;
+    }
+    drawPrim(limbM(pt(0, s * L, zt), pt(0, 0.0, nz), 0.0024 * sc), PRIM.cyl, [0.86, 0.84, 0.76], emis, 0);
+  }
+  if (arrow) {
+    const ax = 0.014, n0 = pt(ax, 0.01, nz), n1 = pt(ax, 0.01, nz - 0.74);
+    drawPrim(limbM(n0, n1, 0.0045 * sc), PRIM.cyl, [0.62, 0.5, 0.33], emis, 30);
+    drawPrim(limbM(pt(ax, 0.01, nz - 0.72), pt(ax, 0.01, nz - 0.8), 0.011 * sc), PRIM.rbox, K.steel2, emis, 14);
+    drawPrim(limbM(pt(ax, 0.01, nz - 0.03), pt(ax, 0.01, nz - 0.13), 0.015 * sc), PRIM.rbox, [0.8, 0.16, 0.1], emis, 30);
+  }
+}
+// Schwert: Griff im Ursprung, Klinge nach -z
+function drawSwordModel(P, emis, F) {
+  const steel = F ? F.c : [0.8, 0.82, 0.86], sm = F ? F.m : 14, gold = [0.78, 0.6, 0.24];
+  drawPrim(M.box(P, 0, 0, -0.5, 0.012, 0.055, 0.78, TMP), PRIM.rbox, steel, emis, sm);
+  drawPrim(M.box(M.mul(M.mul(P, M.trans(0, 0, -0.89)), M.rotX(Math.PI / 4)), 0, 0, 0, 0.011, 0.039, 0.039, TMP), PRIM.rbox, steel, emis, sm);
+  drawPrim(M.box(P, 0, 0, -0.43, 0.015, 0.012, 0.56, TMP), PRIM.rbox, [steel[0] * 0.6, steel[1] * 0.6, steel[2] * 0.62], emis, sm);
+  drawPrim(M.box(P, 0, 0, -0.1, 0.036, 0.22, 0.032, TMP), PRIM.rbox, gold, emis, 14);
+  drawPrim(M.box(M.mul(P, M.rotX(Math.PI / 2)), 0, 0.0, 0, 0.034, 0.17, 0.034, TMP), PRIM.cyl, [0.2, 0.12, 0.07], emis, 33);
+  drawPrim(M.box(P, 0, 0, 0.1, 0.05, 0.05, 0.05, TMP), PRIM.sph, gold, emis, 14);
+}
+// Ego-Ansicht des Bogens: links gekantet gehalten, rechte Hand an der Sehne, beim Nachlegen holt sie einen Pfeil
+function drawBowVM(t, camW) {
+  const a = smooth(me.ads), d = smooth(me.draw || 0), sw = smooth((t - me.switchT) / 0.3), spr = smooth(me.sprintT), sl = smooth(me.slideK || 0) * (1 - 0.8 * a);
+  const hs = Math.hypot(me.v[0], me.v[2]) / PLAYER.RUN, bobK = 1 - 0.85 * a;
+  let x = lerp(-0.11, -0.045, a) + Math.sin(me.bob) * 0.008 * hs * bobK + me.swayX * (1 - 0.8 * a) - 0.03 * spr;
+  let y = lerp(-0.12, -0.05, a) + Math.abs(Math.cos(me.bob)) * 0.009 * hs * bobK + me.swayY * (1 - 0.8 * a) - (1 - sw) * 0.3 - 0.07 * spr;
+  const z = -0.62 + 0.03 * d;
+  if (d > 0.98) { x += Math.sin(t * 23) * 0.0015; y += Math.sin(t * 17) * 0.0015; } // Zittern bei voller Spannung
+  let m = M.mul(camW, M.trans(x, y, z));
+  m = M.mul(M.mul(m, M.rotZ(lerp(0.55, 0.15, a) + 0.25 * spr + 0.14 * sl)), M.rotY(lerp(0.32, 0.07, a)));
+  m = M.box(m, 0, 0, 0, VMS * 0.8, VMS * 0.8, VMS * 0.8);
+  const r = me.reload, has = me.ammo[me.slot] > 0;
+  let arrow = has, rh = [0.012, -0.005, BOW.BRACE + BOW.PULL * d + 0.02];
+  if (r && r.kind === 'arrow') { // Pfeil aus dem Köcher holen und einlegen
+    const k = clamp((t - r.t0) / r.dur, 0, 1), out = Math.sin(clamp(k / 0.75, 0, 1) * Math.PI);
+    rh = [0.012 + 0.12 * out, -0.005 - 0.3 * out, BOW.BRACE + 0.02 + 0.15 * out];
+    arrow = k > 0.6;
+  }
+  const mine = players.get(myId), sleeve = mine ? mine.col : K.dark2;
+  drawWeapon(m, 'bow', null, { draw: d, arrow }, 0, null, me.lo.skin && me.lo.skin.bow);
+  bowArm(m, camW, [-0.005, -0.012, 0.016], [-0.26, -0.38, 0.06], sleeve);
+  bowArm(m, camW, rh, [0.24, -0.36, 0.1], sleeve);
+}
+// Arm vom Handschuh bis zur Schulter (Schulter in Kamerakoordinaten, liegt hinter der Linse)
+function bowArm(m, camW, hp, sh, sleeve) {
+  const sc = Math.hypot(m[0], m[1], m[2]), sl = mixC(sleeve, [0.36, 0.36, 0.3], 0.28);
+  drawPrim(M.box(m, hp[0], hp[1], hp[2], 0.066, 0.072, 0.095, TMP), PRIM.rbox, CH.glove, 0, 33);
+  const w = M.pt(m, hp[0], hp[1], hp[2]), S0 = M.pt(camW, sh[0], sh[1], sh[2]);
+  const dx = S0[0] - w[0], dy = S0[1] - w[1], dz = S0[2] - w[2], l = Math.hypot(dx, dy, dz) || 1, at = k => [w[0] + dx / l * k, w[1] + dy / l * k, w[2] + dz / l * k];
+  drawPrim(limbM(at(0.035 * sc), at(0.075 * sc), 0.037 * sc), PRIM.cyl, CH.strap, 0, 33);
+  drawPrim(limbM(S0, at(0.07 * sc), 0.05 * sc), PRIM.tcyl, sl, 0, 31);
+}
+// ------------------------------------------------- Schnellangriff mit dem Messer (Taste V)
+function quickKnife(t) {
+  if (!me.alive || gameState !== 'play' || chatOpen) return;
+  if (me.emote) endEmote();
+  if (t - me.swingT < 0.5) return;
+  if (me.slot !== 2 && curKey() !== 'knife') {
+    me.lastSlot = me.slot; me.slot = 2; me.reload = null; me.ads = 0; me.draw = 0; me.drawing = false;
+    me.autoBack = t + 0.45;
+  }
+  me.switchT = t - 0.3; // ohne Ziehanimation
+  knifeAttack(t, WEAPONS.knife);
+}
+// ------------------------------------------------------------ 6-7-Emote (Taste 7)
+// Beide Hände wippen im Wechsel auf und ab; die Kamera geht dafür nach außen (Maus dreht um die Figur).
+const EMOTE = { DUR: 3.6, BPS: 3.2 };
+function startEmote(t) {
+  if (!me.alive || gameState !== 'play' || me.slide || !me.onGround || chatOpen) return;
+  me.emote = { t0: t, yaw: me.yaw, pitch: me.pitch, b: -1 };
+  me.yaw += Math.PI; me.pitch = -0.15;
+  me.ads = 0; me.adsWant = false; me.reload = null; me.draw = 0; me.drawing = false; me.autoBack = 0;
+}
+function endEmote() {
+  if (!me.emote) return;
+  me.yaw = me.emote.yaw; me.pitch = me.emote.pitch; me.emote = null;
+  const t = now(); me.switchT = t; me.nextFire = Math.max(me.nextFire, t + 0.2);
+}
+function emoteTick(t) {
+  if (!me.alive) { me.emote = null; return; }
+  const e = me.emote, k = t - e.t0;
+  if (k > EMOTE.DUR) { endEmote(); return; }
+  const b = Math.floor(k * EMOTE.BPS);
+  if (b !== e.b) { e.b = b; Snd.emote(null, b & 1); announce(b & 1 ? '7' : '6', '', 0.3); }
 }
 function throwNade(t, k) {
   if (me.nades[k] <= 0) return;
@@ -1400,6 +1596,7 @@ function reloadTick(t) {
   }
   const k = (t - r.t0) / r.dur, u = k * (r.kind === 'mag' && !r.empty ? 0.76 : 1);
   const ev = (name, at, fn) => { if (u >= at && !r.ev[name]) { r.ev[name] = 1; fn(); } };
+  if (r.kind === 'arrow') ev('n', 0.7, () => Snd.nock());
   if (r.kind === 'mag') {
     ev('out', 0.13, () => { Snd.magout(); dropMag(r.key); });
     ev('in', 0.6, () => Snd.magin());
@@ -1419,7 +1616,7 @@ function reloadTick(t) {
 function weaponTick(t, dt) {
   const key = curKey(), w = key ? WEAPONS[key] : null, st = key ? stOf(key) : null;
   // Zielen (ADS)
-  const canAds = me.alive && w && !w.melee && !me.reload && !me.sprint && t >= me.switchT + 0.2 && gameState === 'play' && locked;
+  const canAds = me.alive && w && !w.melee && !me.emote && !me.reload && !me.sprint && t >= me.switchT + 0.2 && gameState === 'play' && locked;
   const rate = 1 / Math.max(0.05, st ? st.ads : 0.2), prev = me.ads;
   me.ads = clamp(me.ads + (canAds && me.adsWant ? rate : -rate * 1.4) * dt, 0, 1);
   if (prev < 0.05 && me.ads >= 0.05) Snd.ads();
@@ -1433,6 +1630,7 @@ function weaponTick(t, dt) {
     if (w.cls === 'sniper') s += w.noscope * (1 - smooth(a));
     s *= lerp(st.hip, 1, a) * (1 - (w.cls === 'shotgun' ? 0.25 : 0.7) * a);
     if (me.crouch && me.onGround && !me.slide) s *= 0.75;
+    if (w.cls === 'bow') s *= 1.6 - 0.6 * smooth(me.draw || 0);
     me.spreadNow = s;
   } else me.spreadNow = 0.004;
   me.bloom = Math.max(0, me.bloom - dt * 0.07);
@@ -1447,11 +1645,13 @@ function weaponTick(t, dt) {
   if (me.autoBack && t >= me.autoBack) { me.autoBack = 0; me.slot = me.lastSlot < 3 && curKey(me.lastSlot) ? me.lastSlot : 0; me.switchT = t; me.nextFire = Math.max(me.nextFire, t + 0.25); }
   reloadTick(t);
   const edge = mouseEdge; mouseEdge = false;
+  if (me.emote) { if (edge || me.adsWant) endEmote(); return; }
   if (!locked || chatOpen) return;
   if (me.sprintT > 0.3) return; // aus dem Sprint heraus kurz nicht feuern
   if (!w) { if (edge && t >= me.nextFire && !me.autoBack) throwNade(t, NADE_KEYS[me.slot - 3]); return; }
   if (t < me.nextFire) return;
   if (w.melee) { if (mouseDown) knifeAttack(t, w); return; }
+  if (w.cls === 'bow') { bowTick(t, dt, key, w, st, edge); return; }
   if (me.reload) { if (me.reload.kind === 'shell' && edge && me.ammo[me.slot] > 0 && !me.reload.endAt) me.reload.endAt = t + 0.25; return; }
   if (me.ammo[me.slot] <= 0) { if (edge) { Snd.dry(); startReload(t); } return; }
   if (w.auto ? mouseDown : edge) fireGun(t, key, w, st);
@@ -1474,7 +1674,7 @@ function moveAxis(a, dt, h) {
   me.p[a] = old; me.v[a] = 0;
 }
 // Rutschen: aus vollem Lauf (Sprint) Strg/C drücken -> flach über den Boden gleiten. Zielen und Schießen gehen dabei.
-const SLIDE = { MIN: 6.6, START: 9.2, MAX: 10.8, DUR: 1.2, FRIC: 1.0, DEC: 2.1, END: 3.0, CD: 0.6 };
+const SLIDE = { MIN: 6.6, START: 9.6, MAX: 11.2, DUR: 1.4, FRIC: 0.88, DEC: 1.85, END: 3.0, CD: 0.6 };
 function startSlide(t, hs) {
   const d = hs > 0.01 ? [me.v[0] / hs, me.v[2] / hs] : [-Math.sin(me.yaw), -Math.cos(me.yaw)];
   const v = Math.min(SLIDE.MAX, Math.max(hs * 1.06, SLIDE.START));
@@ -1506,7 +1706,7 @@ function moveMe(t, dt) {
   if (walking) sp *= 0.52;
   if (me.sprint) sp *= 1.32;
   if (me.crouch) sp *= 0.42;
-  sp *= 1 - 0.32 * me.ads;
+  sp *= (1 - 0.32 * me.ads) * (1 - 0.25 * (me.draw || 0));
   const sy = Math.sin(me.yaw), cy = Math.cos(me.yaw);
   let wx = 0, wz = 0;
   if (down('KeyW') || down('ArrowUp')) { wx -= sy; wz -= cy; }
@@ -1514,6 +1714,7 @@ function moveMe(t, dt) {
   if (down('KeyD') || down('ArrowRight')) { wx += cy; wz -= sy; }
   if (down('KeyA') || down('ArrowLeft')) { wx -= cy; wz += sy; }
   const wl = Math.hypot(wx, wz); if (wl > 0) { wx /= wl; wz /= wl; }
+  if (me.emote && (wl > 0 || down('Space') || crouchKey)) endEmote();
   let jumped = false;
   const hs0 = Math.hypot(me.v[0], me.v[2]);
   if (!me.slide && me.onGround && crouchKey && t - (me.slideReq || -9) < 0.3 && t >= (me.slideCd || 0) && hs0 >= SLIDE.MIN && me.alive) startSlide(t, hs0);
@@ -1627,6 +1828,8 @@ window.addEventListener('keydown', e => {
     case 'KeyG': { const s = [3, 4, 5].find(s => me.nades[NADE_KEYS[s - 3]] > 0 && s !== me.slot); if (s) setSlot(s, t); break; }
     case 'KeyQ': setSlot(me.lastSlot, t); break;
     case 'KeyR': startReload(t); break;
+    case 'KeyV': quickKnife(t); break;
+    case 'Digit7': if (me.emote) endEmote(); else startEmote(t); break;
     case 'KeyE': if (mode === 'range') rangeStart(t); break;
     case 'KeyB': if (mode === 'range') openLoadout('edit'); else if (mode === 'zombies') openShop(); break;
     case 'Tab': showSB = true; renderSB(); break;
@@ -2186,14 +2389,14 @@ function hud(t, dt) {
   setDisp('zinfo', mode === 'zombies' && gameState !== 'lobby' ? 'block' : 'none');
   if (mode === 'zombies') { setTxt('zcoins', String(ZB.coins)); setTxt('zarmor', me.armor > 0 ? 'Weste ' + me.armor : ''); }
   setTxt('wname', w ? w.name : nk ? NADES[nk].name : '');
-  setTxt('watt', w && !w.melee ? S.ATT_SLOTS.map(s => ATT[s][st.att[s]].n).filter((n, i) => i === 0 || (n !== 'Keine' && n !== 'Keiner' && n !== 'Standard')).join(' · ') : '');
+  setTxt('watt', w && w.cls === 'bow' ? (me.draw > 0 ? 'Spannung ' + Math.round(me.draw * 100) + ' %' : 'Maus halten = spannen') : w && !w.melee && st.att ? S.ATT_SLOTS.map(s => ATT[s][st.att[s]].n).filter((n, i) => i === 0 || (n !== 'Keine' && n !== 'Keiner' && n !== 'Standard')).join(' · ') : '');
   const ns = me.slot + ':' + me.nades.he + me.nades.flash + me.nades.smoke;
   if (hc.ns !== ns) { hc.ns = ns; [...$('nades').children].forEach((el, i) => { el.className = (me.slot === i + 3 ? 'sel ' : '') + (me.nades[NADE_KEYS[i]] > 0 ? '' : 'empty'); }); }
-  setDisp('reload', me.reload && me.alive ? 'block' : 'none');
+  setDisp('reload', me.reload && me.alive && me.reload.kind !== 'arrow' ? 'block' : 'none');
   // Fadenkreuz / Absehen
-  const showCross = me.alive && gameState === 'play' && !(w && w.cls === 'sniper');
+  const showCross = me.alive && gameState === 'play' && !(w && w.cls === 'sniper') && !me.emote;
   setDisp('cross', showCross ? 'block' : 'none');
-  setOp('cross', clamp(1 - a * 3, 0, 1));
+  setOp('cross', w && w.cls === 'bow' ? 1 : clamp(1 - a * 3, 0, 1));
   if (showCross) { const gap = Math.round(3 + Math.tan(me.spreadNow) / Math.tan(curFov * Math.PI / 360) * innerHeight / 2); if (hc.gap !== gap) { hc.gap = gap; $('cross').style.setProperty('--gap', gap + 'px'); } }
   const ov = overlayNow();
   setDisp('scope', ov && st.sight === 'scope' ? 'block' : 'none');
@@ -2319,7 +2522,8 @@ function drawPlayer(p, t) {
   const slK = dead ? 0 : smooth(p.slK || 0), airK = dead ? 0 : smooth(p.airK || 0) * (1 - slK);
   const crK = (dead ? 0 : smooth(p.crK != null ? p.crK : (p.fl & 1 ? 1 : 0))) * (1 - slK);
   const mv = dead ? 0 : Math.min(1, p.speed / 5) * (1 - slK) * (1 - 0.7 * airK), ph = p.phase;
-  const hipY = 0.92 - 0.5 * crK - 0.56 * slK - 0.1 * airK - Math.abs(Math.cos(ph)) * 0.035 * mv;
+  const emo = !dead && (p.fl & 32) && p.emT0 ? t - p.emT0 : -1, eph = emo * EMOTE.BPS * Math.PI; // 6-7-Emote: Hände wippen im Wechsel
+  const hipY = 0.92 - 0.5 * crK - 0.56 * slK - 0.1 * airK - Math.abs(Math.cos(ph)) * 0.035 * mv - (emo >= 0 ? 0.025 * Math.abs(Math.sin(eph)) : 0);
   const lean = 0.07 * mv * (1 - crK) + 0.33 * crK - 0.3 * slK;
   const U = M.mul(M.trans(0, hipY, 0), M.rotX(-lean)), UB = M.mul(base, U);
   // Farben
@@ -2350,7 +2554,7 @@ function drawPlayer(p, t) {
     if (det) R(fm, 0, -0.06, -0.035, 0.135, 0.04, 0.29, CH.pad, 33);
   }
   // ---- Rumpf (Hüfte bis Schultern) – Rahmen U; Oberkörper leicht zur Waffe gedreht
-  const key = dead ? null : remoteKey(p), w = key ? WEAPONS[key] : null, long = w && !w.melee && w.cls !== 'pistol' && p.slot < 3;
+  const key = dead || emo >= 0 ? null : remoteKey(p), w = key ? WEAPONS[key] : null, long = w && !w.melee && w.cls !== 'pistol' && w.cls !== 'bow' && p.slot < 3;
   const C = M.mul(UB, M.rotY(long ? 0.2 : 0.05));
   R(UB, 0, 0.08, 0.005, 0.36, 0.2, 0.24, pants, 31);
   R(UB, 0, 0.17, 0, 0.4, 0.07, 0.27, CH.strap, 33);
@@ -2372,7 +2576,8 @@ function drawPlayer(p, t) {
   if (det) LB(P3(C, -0.1, 0.55, 0.22), P3(C, -0.1, 0.92, 0.27), 0.006, PRIM.cyl, K.black, 0);
   // ---- Kopf: aufrecht (Rumpfneigung nicht mitmachen), nickt mit dem Blick
   const nk = P3(UB, 0, 0.58, 0), pitch = dead ? 0 : p.pitch;
-  const Hd = M.mul(M.mul(M.mul(M.trans(nk[0], nk[1], nk[2]), M.rotY(p.yaw)), dead ? M.rotX(Math.min(1, (t - p.deadAt) / 0.4) ** 2 * 1.5) : IDENT), M.rotX(pitch * 0.55));
+  let Hd = M.mul(M.mul(M.mul(M.trans(nk[0], nk[1], nk[2]), M.rotY(p.yaw)), dead ? M.rotX(Math.min(1, (t - p.deadAt) / 0.4) ** 2 * 1.5) : IDENT), M.rotX(pitch * 0.55 + (emo >= 0 ? 0.08 * Math.sin(eph * 2) : 0)));
+  if (emo >= 0) Hd = M.mul(Hd, M.rotZ(0.1 * Math.sin(eph)));
   drawPrim(M.box(Hd, 0, 0.0, 0, 0.13, 0.1, 0.13, TMP), PRIM.cyl, skin, em, 32);
   drawPrim(M.box(Hd, 0, -0.005, 0, 0.17, 0.08, 0.17, TMP), PRIM.cyl, CH.gaiter, em, 30);
   SP(Hd, 0, 0.1, 0, 0.205, 0.25, 0.225, skin, 32);
@@ -2391,11 +2596,19 @@ function drawPlayer(p, t) {
   const sh = P3(U, 0.2, 0.49, 0), rec = dead ? 0 : Math.max(0, 1 - (t - p.fireT) * 9) * 0.06;
   let am = M.mul(M.mul(base, M.trans(0, sh[1] - 0.1, sh[2])), M.rotX(pitch));
   if (p.rl > 0.01) am = M.mul(M.mul(am, M.rotZ(0.5 * p.rl)), M.rotX(-0.35 * p.rl + Math.sin(t * 9) * 0.05 * p.rl));
-  const pistol = w && w.cls === 'pistol', WP = M.mul(am, M.trans(pistol ? 0.04 : 0.11, pistol ? 0.08 : -0.02, (pistol ? -0.44 : long ? -0.3 : -0.32) + rec));
+  if (w && w.melee) { // Hieb: Arm schwingt quer und nach unten
+    const k = (t - p.fireT) / (key === 'sword' ? 0.42 : 0.28);
+    if (k >= 0 && k < 1) { const sw = Math.sin(k * Math.PI); am = M.mul(M.mul(am, M.rotY(sw * 0.9)), M.rotX(-sw * (key === 'sword' ? 1.3 : 0.6))); }
+  }
+  const pistol = w && w.cls === 'pistol', bow = key === 'bow';
+  let WP = M.mul(am, M.trans(bow ? -0.06 : pistol ? 0.04 : 0.11, bow ? 0.04 : pistol ? 0.08 : -0.02, (bow ? -0.5 : pistol ? -0.44 : long ? -0.3 : -0.32) + rec));
+  if (bow) WP = M.mul(WP, M.rotZ(0.25)); else if (key === 'sword') WP = M.mul(WP, M.rotX(0.75));
   const G = key ? GUN[key] : null;
-  const gripR = G && G.grip ? P3(WP, 0, G.grip[0], G.grip[1]) : P3(C, 0.17, 0.3, -0.18);
+  let gripR = G && G.grip ? P3(WP, 0, G.grip[0], G.grip[1]) : P3(C, 0.17, 0.3, -0.18);
   const hp = key ? handPos(key, p.lo && p.lo.att[key]) : null;
-  const gripL = hp ? P3(WP, hp[0], hp[1], hp[2]) : P3(C, -0.16, 0.34, -0.17);
+  let gripL = hp ? P3(WP, hp[0], hp[1], hp[2]) : P3(C, -0.16, 0.34, -0.17);
+  if (bow) gripR = P3(WP, 0.012, 0, BOW.BRACE + BOW.PULL * ((p.fl & 2) ? 0.7 : 0));
+  if (emo >= 0) { const a = 0.13 * Math.min(1, emo * 4), sn = Math.sin(eph); gripR = P3(C, 0.26, 0.36 + a * sn, -0.34); gripL = P3(C, -0.26, 0.36 - a * sn, -0.34); }
   for (const s of [-1, 1]) {
     const S0 = P3(C, s * 0.2, 0.49, 0), tg = s > 0 ? gripR : gripL;
     const [el, hd] = ik2(S0, tg, 0.3, 0.28, dirB(s * 0.65, -1, 0.25));
@@ -2408,7 +2621,7 @@ function drawPlayer(p, t) {
     const fx = hd[0] - el[0], fy = hd[1] - el[1], fz = hd[2] - el[2], fl = Math.hypot(fx, fy, fz) || 1;
     LB([hd[0] - fx / fl * 0.02, hd[1] - fy / fl * 0.02, hd[2] - fz / fl * 0.02], [hd[0] + fx / fl * 0.085, hd[1] + fy / fl * 0.085, hd[2] + fz / fl * 0.085], 0.046, PRIM.rbox, CH.glove, 33);
   }
-  if (!dead && key) drawWeapon(WP, key, p.lo && p.lo.att[key], null, em, null, p.lo && p.lo.skin && p.lo.skin[key]);
+  if (!dead && key) drawWeapon(WP, key, p.lo && p.lo.att[key], bow ? { draw: (p.fl & 2) ? 0.7 : 0 } : null, em, null, p.lo && p.lo.skin && p.lo.skin[key]);
 }
 // Pose und Animation der eigenen Waffe
 function vmPose(t) {
@@ -2482,6 +2695,11 @@ function vmPose(t) {
     const hk = smooth(seg(k, 0.4, 0.58)) * (1 - smooth(seg(k, 0.72, 0.8)));
     hand = lerp3(hand, lerp3(low, cylP, hk), smooth(seg(k, 0.36, 0.45)) * (1 - smooth(seg(k, 0.8, 0.92))));
   }
+  if (key === 'sword') { // Schwert schräg nach oben gehalten, Hieb von rechts oben nach links unten
+    const k = (t - me.swingT) / 0.42; hand = null;
+    P.x += 0.09; P.y -= 0.08; P.z += 0.02; P.rx += 0.55; P.rz -= 0.35;
+    if (k >= 0 && k < 1) { const s = Math.sin(k * Math.PI), u = smooth(k); P.rx -= 1.6 * s; P.ry += 0.5 * s + 0.4 * u * (1 - u); P.x -= 0.28 * s; P.z -= 0.14 * s; P.rz -= 0.7 * s; }
+  }
   if (key === 'knife') {
     const k = (t - me.swingT) / 0.28; hand = null;
     if (k >= 0 && k < 1) { const s = Math.sin(k * Math.PI); P.ry = s * 1.1; P.x -= s * 0.2; P.z -= s * 0.18; P.rz = -s * 0.6; }
@@ -2508,7 +2726,8 @@ function drawArm(m, hp, sleeve, right) {
   drawPrim(limbM(b0, b1, 0.05 * sc), PRIM.cyl, sleeve, 0, 30);
 }
 function drawViewmodel(t, camW, lenses) {
-  if (!me.alive || overlayNow()) return null;
+  if (!me.alive || overlayNow() || me.emote) return null;
+  if (curKey() === 'bow') { drawBowVM(t, camW); return null; }
   const V = vmPose(t), P = V.P;
   if (V.hide || !V.G) return null;
   let m = M.mul(camW, M.trans(P.x, P.y, P.z));
@@ -2564,7 +2783,12 @@ function frame() {
   const t = now(); let dt = t - lastT; lastT = t; if (dt > 0.05) dt = 0.05; if (dt <= 0) return;
   // --- Simulation
   for (const p of players.values()) {
-    if (p.id === myId) { p.pos = me.p; p.yaw = me.yaw; p.alive = me.alive; continue; }
+    if (p.id === myId) {
+      p.pos = me.p; p.yaw = me.emote ? me.emote.yaw : me.yaw; p.alive = me.alive;
+      if (!me.emote && p.fl === 32) p.fl = 0;
+      if (me.emote) Object.assign(p, { pitch: 0, fl: 32, emT0: me.emote.t0, speed: 0, crK: 0, slK: 0, airK: 0, rl: 0, slot: me.slot, lvl: me.lvl, lo: me.lo, protUntil: me.protUntil });
+      continue;
+    }
     const s = p.snaps, rt = t - 0.1;
     while (s.length > 2 && s[1].t <= rt) s.shift();
     if (s.length && p.alive) {
@@ -2579,6 +2803,7 @@ function frame() {
       p.airK = clamp((p.airK || 0) + ((p.fl & 4) ? 6 : -9) * dt, 0, 1);
       if ((p.fl & 16) && !p.wasSl) Snd.slide(p.pos, 0.8);
       p.wasSl = !!(p.fl & 16);
+      if (p.fl & 32) { if (!p.emT0) p.emT0 = t; const b = Math.floor((t - p.emT0) * EMOTE.BPS); if (b !== p.emB) { p.emB = b; Snd.emote(p.pos, b & 1); } } else p.emT0 = 0;
       if (p.wasSl && Math.random() < dt * 25) slideDust(p.pos, [(p.pos[0] - (p.prev || p.pos)[0]) / dt, 0, (p.pos[2] - (p.prev || p.pos)[2]) / dt], 1);
       if (p.prev) { const sp = Math.hypot(p.pos[0] - p.prev[0], p.pos[2] - p.prev[2]) / dt; p.speed = lerp(p.speed, sp, 0.2); const ph = p.phase; p.phase += p.speed * dt * 2.1; if (p.speed > 4.2 && Math.floor(ph / Math.PI) !== Math.floor(p.phase / Math.PI)) Snd.step(p.pos, 0.3); }
       p.prev = p.pos;
@@ -2599,6 +2824,8 @@ function frame() {
   for (let i = parts.length - 1; i >= 0; i--) { const p = parts[i]; p.life -= dt; if (p.life <= 0) { parts.splice(i, 1); continue; } p.v[1] -= p.g * dt; p.p[0] += p.v[0] * dt; p.p[1] += p.v[1] * dt; p.p[2] += p.v[2] * dt; }
   if (parts.length > 500) parts.splice(0, parts.length - 500);
   stepObjs(dt);
+  stepArrows(t, dt);
+  if (me.emote) emoteTick(t);
   for (let i = smokes.length - 1; i >= 0; i--) if (t - smokes[i].t0 > NADES.smoke.duration) smokes.splice(i, 1);
   me.shake = Math.max(0, me.shake - dt * 2.2);
 
@@ -2609,7 +2836,12 @@ function frame() {
   const key = curKey(), st = key && me.alive ? stOf(key) : null;
   curFov = SET.fov / (st ? lerp(1, st.zoom, smooth(me.ads)) : 1) + (me.alive ? 6 * smooth(me.slideK || 0) * (1 - smooth(me.ads)) : 0);
   if (joined && me.everSpawned) {
-    if (me.alive) { eye = eyePos(); yaw = me.yaw; pitch = me.pitch; }
+    if (me.alive && me.emote) {
+      me.pitch = clamp(me.pitch, -0.75, 0.45);
+      const tg = [me.p[0], me.visY + 1.1, me.p[2]], bb = basis(me.yaw, me.pitch);
+      const h = S.rayBoxes(tg[0], tg[1], tg[2], -bb.f[0], -bb.f[1], -bb.f[2], 2.5), dist = h ? Math.max(0.7, h.t - 0.25) : 2.2;
+      eye = [tg[0] - bb.f[0] * dist, tg[1] - bb.f[1] * dist, tg[2] - bb.f[2] * dist]; yaw = me.yaw; pitch = me.pitch;
+    } else if (me.alive) { eye = eyePos(); yaw = me.yaw; pitch = me.pitch; }
     else {
       const age = t - me.deadAt, k = smooth(age / 0.8);
       eye = [me.p[0], me.p[1] + lerp(me.eyeH, 0.45, k), me.p[2]];
@@ -2641,7 +2873,7 @@ function frame() {
     gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 44, 0);
     gl.drawArrays(gl.TRIANGLES, 0, solidVerts);
     gl.bindBuffer(gl.ARRAY_BUFFER, cubeBuf); gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 24, 0);
-    for (const p of players.values()) if (p.id !== myId || !me.alive) { if (p.id === myId) continue; drawPlayer(p, t); }
+    for (const p of players.values()) { if (p.id === myId && !(me.emote && me.alive)) continue; drawPlayer(p, t); }
     if (mode === 'zombies') {
       if (ZM.ok) drawZombiesGL(t, true); else { for (const z of ZB.list.values()) drawZombie(z, t, 0); for (const c of ZB.corpses) drawZombie(c, t, 1); }
       for (const u of ZB.turrets.values()) drawTurret(u, t);
@@ -2676,7 +2908,8 @@ function frame() {
   gl.bindBuffer(gl.ARRAY_BUFFER, cubeBuf); gl.disableVertexAttribArray(2); gl.disableVertexAttribArray(3);
   gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 24, 0); gl.vertexAttribPointer(1, 3, gl.FLOAT, false, 24, 12);
   curEmis = curAlpha = -1;
-  for (const p of players.values()) if (p.id !== myId) drawPlayer(p, t);
+  for (const p of players.values()) if (p.id !== myId || (me.emote && me.alive)) drawPlayer(p, t);
+  drawArrows();
   for (let i = 0; i < items.length; i++) {
     if (!items[i] || !MAP.items[i]) continue; const ip = MAP.items[i];
     const m = M.mul(M.trans(ip[0], ip[1] + 0.45 + Math.sin(t * 2 + i) * 0.08, ip[2]), M.rotY(t * 1.2));
@@ -2799,7 +3032,7 @@ function netSend(t) {
   if (!me.alive || t - lastSend < 1 / 30) return;
   lastSend = t;
   const r = v => Math.round(v * 100) / 100;
-  send({ t: 's', p: [r(me.p[0]), r(me.p[1]), r(me.p[2])], y: Math.round(me.yaw * 1000) / 1000, x: Math.round(me.pitch * 1000) / 1000, f: (me.crouch ? 1 : 0) | (me.ads > 0.5 ? 2 : 0) | (me.onGround ? 0 : 4) | (me.reload ? 8 : 0) | (me.slide ? 16 : 0), w: me.slot });
+  send({ t: 's', p: [r(me.p[0]), r(me.p[1]), r(me.p[2])], y: Math.round((me.emote ? me.emote.yaw : me.yaw) * 1000) / 1000, x: me.emote ? 0 : Math.round(me.pitch * 1000) / 1000, f: (me.emote ? 32 : 0) | (me.crouch ? 1 : 0) | (me.ads > 0.5 ? 2 : 0) | (me.onGround ? 0 : 4) | (me.reload ? 8 : 0) | (me.slide ? 16 : 0), w: me.slot });
 }
 window.addEventListener('error', e => { if (!joined) $('err').textContent = 'Fehler: ' + e.message; });
 
@@ -2808,6 +3041,6 @@ applyCfg('stadt', 'gungame', 25);
 setupShadow();
 loadModels().then(() => { if (MD.ok) { buildWorld(); setupLight(); } });
 // Testzugriff für die Konsole
-window.BF = { me, players, LO, PK, NET, SH, gl, PW, MD, ZM, GUN, verts: () => [solidVerts, allVerts], RG, ZB, rangeRay, eyePos, setT: (k, v) => { me[k] = v; }, state: () => ({ joined, gameState, locked, softLock, myId, mode, mapId }), send, debugLock(v) { setLocked(v); }, startReload, openLoadout, confirmLoadout, stOf, cam, startGame };
+window.BF = { me, players, arrows: () => arrows, LO, PK, NET, SH, gl, PW, MD, ZM, GUN, verts: () => [solidVerts, allVerts], RG, ZB, rangeRay, eyePos, setT: (k, v) => { me[k] = v; }, state: () => ({ joined, gameState, locked, softLock, myId, mode, mapId }), send, debugLock(v) { setLocked(v); }, startReload, openLoadout, confirmLoadout, stOf, cam, startGame };
 requestAnimationFrame(frame);
 })();

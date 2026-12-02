@@ -20,13 +20,18 @@
     lmg:      { name: 'Brute LMG',    short: 'Brute',    cls: 'lmg',     rk: 'mag',   dmg: 31,  head: 3.0, rpm: 760, auto: true,  mag: 80, reload: 4.2, ads: 0.3,  spread: 0.014,  move: 0.06,  kick: 0.010, bloom: 0.002, pellets: 1, fs: 25, fe: 70,  fmin: 0.75, speed: 0.85 },
     scout:    { name: 'Scout',        short: 'Scout',    cls: 'sniper',  rk: 'mag',   dmg: 78,  head: 3.0, rpm: 50,  auto: false, mag: 10, reload: 2.6, ads: 0.25, spread: 0.0008, move: 0.05,  kick: 0.03,  bloom: 0,     pellets: 1, fs: 80, fe: 120, fmin: 0.9,  speed: 0.97, scope: 26, noscope: 0.035, bolt: true },
     longbow:  { name: 'Longbow .50',  short: 'Longbow',  cls: 'sniper',  rk: 'mag',   dmg: 120, head: 3.0, rpm: 40,  auto: false, mag: 5,  reload: 3.2, ads: 0.32, spread: 0.0005, move: 0.09,  kick: 0.05,  bloom: 0,     pellets: 1, fs: 99, fe: 150, fmin: 0.95, speed: 0.86, scope: 16, noscope: 0.06, bolt: true },
+    // Bogen: Maus halten = spannen (Schaden und Pfeilgeschwindigkeit wachsen mit der Spannung), loslassen = Schuss.
+    // Pfeile fliegen als Geschoss mit Fallkurve (arrow = m/s bei voller Spannung), nach jedem Schuss wird neu eingelegt.
+    bow:      { name: 'Jagdbogen',    short: 'Bogen',    cls: 'bow',     rk: 'arrow', dmg: 80,  head: 2.0, rpm: 75,  auto: false, mag: 1,  reload: 0.5, ads: 0.2,  spread: 0.0015, move: 0.02,  kick: 0,     bloom: 0,     pellets: 1, fs: 99, fe: 150, fmin: 1,    speed: 1.0, arrow: 68, drawT: 0.55 },
+    sword:    { name: 'Langschwert',  short: 'Schwert',  cls: 'sword',   rk: 'none',  dmg: 75,  head: 1.0, rpm: 72,  auto: true,  mag: 0,  reload: 0,   ads: 0.2,  spread: 0,      move: 0,     kick: 0,     bloom: 0,     pellets: 1, fs: 9,  fe: 10,  fmin: 1,    speed: 1.08, melee: true, range: 3.0 },
     knife:    { name: 'Kampfmesser',  short: 'Messer',   cls: 'knife',   rk: 'none',  dmg: 55,  head: 1.0, rpm: 110, auto: true,  mag: 0,  reload: 0,   ads: 0.2,  spread: 0,      move: 0,     kick: 0,     bloom: 0,     pellets: 1, fs: 9,  fe: 10,  fmin: 1,    speed: 1.14, melee: true, range: 2.3 }
   };
   // Gun-Game-Leiter: jeder Kill = nächste Stufe, letzte Stufe = Messer-Kill zum Sieg
+  const ARROW_G = 9; // Fallbeschleunigung der Pfeile (etwas weniger als echte Schwerkraft, fühlt sich besser an)
   const LADDER = ['pistol', 'revolver', 'smg', 'shotgun', 'm4', 'ak', 'lmg', 'scout', 'longbow', 'knife'];
-  const PRIMARY = ['smg', 'shotgun', 'm4', 'ak', 'lmg', 'scout', 'longbow'];
-  const SECONDARY = ['pistol', 'revolver'];
-  const CLASS_NAME = { pistol: 'Pistole', smg: 'MP', shotgun: 'Schrotflinte', rifle: 'Sturmgewehr', lmg: 'MG', sniper: 'Scharfschütze', knife: 'Nahkampf' };
+  const PRIMARY = ['smg', 'shotgun', 'm4', 'ak', 'lmg', 'scout', 'longbow', 'bow'];
+  const SECONDARY = ['pistol', 'revolver', 'sword'];
+  const CLASS_NAME = { pistol: 'Pistole', smg: 'MP', shotgun: 'Schrotflinte', rifle: 'Sturmgewehr', lmg: 'MG', sniper: 'Scharfschütze', knife: 'Nahkampf', bow: 'Bogen', sword: 'Nahkampf' };
 
   // ---------------------------------------------------------------- Aufsätze
   const ATT = {
@@ -58,7 +63,7 @@
   const ATT_SLOT_NAME = { sight: 'Visier', muzzle: 'Mündung', under: 'Unterlauf', mag: 'Magazin' };
   function compat(key) {
     const c = WEAPONS[key] && WEAPONS[key].cls;
-    if (!c || c === 'knife') return null;
+    if (!c || c === 'knife' || c === 'sword' || c === 'bow') return null; // Nahkampf und Bogen: keine Aufsätze
     if (c === 'pistol') return { sight: ['iron', 'reddot'], muzzle: ['none', 'sup', 'comp'], under: ['none', 'laser'], mag: ['std', 'ext', 'fast'] };
     if (c === 'shotgun') return { sight: ['iron', 'reddot', 'holo'], muzzle: ['none', 'comp'], under: ['none', 'vgrip', 'agrip', 'laser'], mag: ['std', 'ext', 'fast'] };
     if (c === 'sniper') return { sight: ['scope', 'acog', 'reddot'], muzzle: ['none', 'sup', 'comp'], under: ['none', 'vgrip', 'laser'], mag: ['std', 'ext', 'fast'] };
@@ -69,6 +74,7 @@
     const w = WEAPONS[key];
     if (!w || w.melee) return { mag: 0, reload: 0, recoil: 1, ads: 0.2, hip: 1, range: 1, zoom: 1, sight: 'none', sup: false, overlay: false, laser: false };
     const c = compat(key); a = a || {};
+    if (!c) return { mag: w.mag, reload: w.reload, recoil: 1, ads: w.ads, hip: 1, range: 1, zoom: 1.35, sight: 'bow', sup: true, overlay: false, laser: false, att: null };
     const pick = s => (c[s].indexOf(a[s]) >= 0 ? a[s] : c[s][0]);
     const sel = { sight: pick('sight'), muzzle: pick('muzzle'), under: pick('under'), mag: pick('mag') };
     let recoil = 1, ads = w.ads, reload = w.reload, mag = w.mag, hip = 1, range = 1;
@@ -102,7 +108,8 @@
   function randomLoadout(rnd) {
     rnd = rnd || Math.random;
     const pickArr = a => a[Math.floor(rnd() * a.length) % a.length];
-    const lo = { p: pickArr(PRIMARY), s: pickArr(SECONDARY), att: {} };
+    // Bots bekommen keinen Bogen und kein Schwert (sie schießen per Strahl und nutzen nur die Primärwaffe)
+    const lo = { p: pickArr(PRIMARY.filter(k => k !== 'bow')), s: pickArr(SECONDARY.filter(k => k !== 'sword')), att: {} };
     for (const k of Object.keys(WEAPONS)) { const c = compat(k); if (!c) continue; lo.att[k] = {}; for (const s of ATT_SLOTS) lo.att[k][s] = pickArr(c[s]); }
     return sanitizeLoadout(lo);
   }
@@ -175,6 +182,8 @@
     { id: 'w:m4', cat: 'Waffen', n: 'M4 Karabiner', d: 'Allrounder', c: 750 },
     { id: 'w:ak', cat: 'Waffen', n: 'AR-47', d: 'Mehr Schaden, mehr Rückstoß', c: 800 },
     { id: 'w:longbow', cat: 'Waffen', n: 'Longbow .50', d: 'Durchschlagskraft gegen Kolosse', c: 1000 },
+    { id: 'w:sword', cat: 'Waffen', n: 'Langschwert', d: 'Sekundärwaffe, weiter Hieb, 2 Treffer', c: 250 },
+    { id: 'w:bow', cat: 'Waffen', n: 'Jagdbogen', d: 'Lautlos, Pfeile mit Flugbahn – spannen für mehr Schaden', c: 450 },
     { id: 'w:lmg', cat: 'Waffen', n: 'Brute LMG', d: '80 Schuss im Magazin', c: 1200 },
     { id: 'ammo', cat: 'Ausrüstung', n: 'Munition', d: 'Reserve aller Waffen auffüllen', c: 150 },
     { id: 'n:he', cat: 'Ausrüstung', n: 'HE-Granate', d: 'Flächenschaden (max. 4)', c: 150, max: 4 },
@@ -995,7 +1004,7 @@
   setMap('stadt');
 
   return {
-    RARITY, FINISHES, rollSkin, skinInfo, TEAMS,
+    RARITY, FINISHES, rollSkin, skinInfo, TEAMS, ARROW_G,
     ZTYPES, TURRETS, ZSHOP,
     WEAPONS, LADDER, PRIMARY, SECONDARY, CLASS_NAME, ATT, ATT_SLOTS, ATT_SLOT_NAME, NADES, PLAYER, MODES, MAPS, MAT, MAP,
     compat, stats, sanitizeLoadout, randomLoadout, slotWeapon, setMap, groundAt,

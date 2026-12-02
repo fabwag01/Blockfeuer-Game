@@ -5,7 +5,7 @@ Ein 3D-Shooter im Stil von CS, der komplett im Browser läuft. Über **GitHub Pa
 - **Spielmodi:** Gun Game (zwei Kills = nächste Waffe, Messer-Kill auf der letzten Stufe gewinnt), Deathmatch (freie Waffenwahl, 40 Kills gewinnen) und **Punkt erobern** (Team Blau gegen Rot, 180 Punkte gewinnen)
 - **Karten:** Altstadt (groß, mit Kenney-Stadthäusern, Straßen, Platz, Park, Parkplatz, Baustelle und begehbaren Häusern) und Wüstendorf (klein und schnell)
 - **3D-Modelle:** Waffen aus dem *Ultimate Gun Pack* von Quaternius, Gebäude und Skyline aus dem *City Kit (Commercial)* von Kenney, animierte Zombies, Fahrzeuge und Endzeit-Requisiten aus dem *Zombie Apocalypse Kit* (Quaternius), Bäume, Kakteen und Felsen aus dem *Ultimate Nature Pack* (Quaternius), Autos, Ampeln und Müllcontainer aus *KayKit City Builder Bits*, Möbel aus dem *Furniture Kit* (Kenney) und Laternen aus *City Kit Roads* (Kenney) – alle CC0
-- **Loadout vor jedem Spawn:** Primär- und Sekundärwaffe, Visier (Kimme & Korn, Rotpunkt, Holo, ACOG, Zielfernrohr), Mündung (Schalldämpfer, Kompensator), Unterlauf (Vertikalgriff, Winkelgriff, Laser) und Magazin (erweitert, Schnellzieh)
+- **Loadout vor jedem Spawn:** Primär- und Sekundärwaffe (auch **Jagdbogen** und **Langschwert**), Visier (Kimme & Korn, Rotpunkt, Holo, ACOG, Zielfernrohr), Mündung (Schalldämpfer, Kompensator), Unterlauf (Vertikalgriff, Winkelgriff, Laser) und Magazin (erweitert, Schnellzieh)
 - **Zielen über das Visier** mit Rechtsklick, **Nachladeanimationen** (Magazin fällt zu Boden, Patronen einzeln, Revolvertrommel, Pumpe, Kammerstängel)
 - **Spielerfiguren:** Soldaten aus runden Formen mit Tarnmuster in der Spielerfarbe, Plattenträger mit Magazintaschen, Rucksack, Armbinde, Helm mit Schutzbrille; Arme greifen per IK an die Waffe, Beine laufen mit Kniegelenken, eigene Posen für Ducken, Springen und Rutschen
 - **Grafik:** Low-Poly-Stil mit flächigen Materialien, Echtzeit-Schatten, spiegelnde Fenster, Himmel mit Wolken, drei Qualitätsstufen (Standard: Mittel)
@@ -71,10 +71,12 @@ Gut zu wissen:
 | Leertaste | Springen |
 | Shift | Sprinten (nur vorwärts; beim Sprinten kein Schießen und Zielen) |
 | Strg oder C | Ducken (genauer) |
-| Sprinten + C (oder Strg) | **Rutschen (Slide):** ca. 1 s flach über den Boden gleiten, leicht lenkbar. Schießen und Zielen gehen dabei (halbe Bewegungsstreuung), Leertaste = Slide-Sprung mit Schwung. C loslassen beendet das Rutschen |
+| Sprinten + C (oder Strg) | **Rutschen (Slide):** gut 5 m flach über den Boden gleiten, leicht lenkbar. Schießen und Zielen gehen dabei (halbe Bewegungsstreuung), Leertaste = Slide-Sprung mit Schwung. C loslassen beendet das Rutschen |
 | X | Leise gehen (langsam, keine Schrittgeräusche) |
 | R | Nachladen (bei der Schrotflinte: Schießen bricht das Nachladen ab) |
 | 1 / 2 / 3 / Q | Primärwaffe / Sekundärwaffe / Messer / letzte Waffe |
+| V | Schneller Messerangriff – sticht sofort zu und wechselt danach zurück zur Waffe |
+| 7 | Emote „6 7“: beide Hände wippen im Wechsel, die Kamera schaut von außen zu (Maus dreht um die Figur). Bewegen, Schießen oder 7 beendet es |
 | 4 / 5 / 6 | HE- / Blend- / Rauchgranate (G wechselt durch) |
 | Tab | Scoreboard |
 | Enter | Chat |
@@ -100,6 +102,12 @@ Nach jedem Tod (und beim Beitreten) öffnet sich der Loadout-Bildschirm. Im Deat
 | Vertikalgriff / Winkelgriff | −20 % Rückstoß bzw. 30 % schneller zielen |
 | Laser | −35 % Streuung aus der Hüfte – aber der Strahl ist für alle sichtbar |
 | Erweitertes / Schnellzieh-Magazin | +50 % Munition bzw. 30 % schneller nachladen |
+
+## Bogen und Schwert
+
+- **Jagdbogen** (Primärwaffe): Maus halten spannt den Bogen (gut eine halbe Sekunde bis voll), loslassen schießt. Je stärker gespannt, desto schneller und genauer fliegt der Pfeil und desto mehr Schaden macht er (bis 80, Kopftreffer doppelt). Pfeile fliegen sichtbar mit Fallkurve – auf Entfernung etwas höher zielen. Lautlos, nach jedem Schuss wird automatisch ein neuer Pfeil eingelegt. Rechtsklick zoomt leicht.
+- **Langschwert** (Sekundärwaffe): weiter, breiter Hieb (3 m), 75 Schaden – zwei Treffer reichen.
+- Beide haben keine Aufsätze, Skins aus dem Glückspaket passen aber. Bots benutzen sie nicht.
 
 ## Glückspaket und Skins
 
@@ -127,7 +135,7 @@ In der Lobby **Zombies** wählen – die Karte „Tankstelle“ wird automatisch
 
 | Kategorie | Angebot |
 |---|---|
-| Waffen | Revolver 200 · Viper SMG 400 · Breacher 500 · Scout 600 · M4 750 · AR-47 800 · Longbow 1000 · Brute LMG 1200 |
+| Waffen | Revolver 200 · Langschwert 250 · Viper SMG 400 · Jagdbogen 450 (30 Pfeile) · Breacher 500 · Scout 600 · M4 750 · AR-47 800 · Longbow 1000 · Brute LMG 1200 |
 | Ausrüstung | Munition 150 · HE-Granate 150 · Blendgranate 100 (betäubt Zombies) · Medipack 200 · Schutzweste 300 (halbiert Schaden) |
 | Stationär | MG-Geschützturm 900 (75 s, 24 m) · Schweres Geschütz 1500 (90 s, 45 m) – werden vor dir aufgestellt, max. 2 pro Spieler |
 

@@ -226,7 +226,7 @@ function cfgMsg() { return { t: 'cfg', map: mapId, mode, limit: mode === 'ctp' ?
         pl.p[1] = Math.max(-1, Math.min(30, m.p[1]));
         pl.p[2] = Math.max(-MAP.HZ, Math.min(MAP.HZ, m.p[2]));
         pl.yaw = m.y; pl.pitch = Math.max(-1.6, Math.min(1.6, m.x));
-        pl.fl = m.f & 31; pl.slot = Math.max(0, Math.min(5, m.w | 0));
+        pl.fl = m.f & 63; pl.slot = Math.max(0, Math.min(5, m.w | 0));
         pl.hist.push({ t, x: pl.p[0], y: pl.p[1], z: pl.p[2] });
         while (pl.hist.length && t - pl.hist[0].t > 900) pl.hist.shift();
         break;
@@ -242,6 +242,16 @@ function cfgMsg() { return { t: 'cfg', map: mapId, mode, limit: mode === 'ctp' ?
         const eye = [pl.p[0], pl.p[1] + ((pl.fl & 1) ? PLAYER.EYEC : PLAYER.EYE), pl.p[2]];
         const o = vec(m.o) && dist3(m.o, eye) < 3 ? m.o : eye;
         const ends = Array.isArray(m.e) ? m.e.filter(vec).slice(0, w.pellets).map(e => e.map(r2)) : [];
+        if (w.cls === 'bow') { // Pfeil: Abschuss merken, Treffer kommen später per 'ahit'
+          if (!m.a || !vec(m.a.v)) return;
+          const v = m.a.v.map(r2), sp = Math.hypot(v[0], v[1], v[2]);
+          if (sp > w.arrow * 1.05 || sp < 5) return;
+          const k = Math.max(0.15, Math.min(1, +m.a.k || 0)), id = m.a.id | 0;
+          pl.arrows = pl.arrows || new Map(); pl.arrows.set(id, { t, o: o.map(r2), v, k });
+          if (pl.arrows.size > 8) pl.arrows.delete(pl.arrows.keys().next().value);
+          broadcast({ t: 'shot', id: pl.id, e: [], w: key, s: 1, a: { o: o.map(r2), v } }, pl);
+          return;
+        }
         broadcast({ t: 'shot', id: pl.id, e: ends, w: key, s: st.sup ? 1 : 0 }, pl);
         if (!Array.isArray(m.hits)) return;
         const acc = new Map();
@@ -278,6 +288,33 @@ function cfgMsg() { return { t: 'cfg', map: mapId, mode, limit: mode === 'ctp' ?
           acc.set(tg, a);
         }
         for (const [tg, a] of acc) applyDamage(tg, pl, a.dmg, key, a.zone, eye);
+        break;
+      }
+      case 'ahit': { // Pfeiltreffer: plausibel, wenn der Punkt auf der Flugbahn des gemerkten Pfeils liegt
+        if (state !== 'play' || !pl.arrows || !Array.isArray(m.hits)) return;
+        const A = pl.arrows.get(m.a | 0); if (!A) return;
+        pl.arrows.delete(m.a | 0);
+        const age = (t - A.t) / 1000; if (age > 6) return;
+        const w = WEAPONS.bow, h = m.hits[0];
+        if (!h || !vec(h.p)) return;
+        const vh = Math.hypot(A.v[0], A.v[2]) || 1e-3, hd = Math.hypot(h.p[0] - A.o[0], h.p[2] - A.o[2]), tau = hd / vh;
+        if (tau > age + 0.6) return;
+        const ey = A.o[1] + A.v[1] * tau - 0.5 * S.ARROW_G * tau * tau;
+        if (Math.abs(ey - h.p[1]) > 1.6) return;
+        const zone = h.z === 0 ? 0 : h.z === 2 ? 2 : 1, dmg = w.dmg * (0.3 + 0.7 * A.k) * S.zoneMult(w, zone);
+        if (h.zid) {
+          const z = Z.list.find(q => q.id === h.zid); if (!z) return;
+          if (Math.hypot(h.p[0] - z.p[0], h.p[2] - z.p[2]) > 2.4 * z.s || h.p[1] < z.p[1] - 0.5 || h.p[1] > z.p[1] + 2.6 * z.s) return;
+          zDamage(z, pl, dmg, zone);
+          return;
+        }
+        const tg = players.get(h.id);
+        if (!tg || !tg.alive || tg === pl) return;
+        const chk = e => Math.hypot(h.p[0] - e.x, h.p[2] - e.z) < 1.6 && h.p[1] > e.y - 0.4 && h.p[1] < e.y + 2.3;
+        let near = chk({ x: tg.p[0], y: tg.p[1], z: tg.p[2] });
+        if (!near) for (const e of tg.hist) if (chk(e)) { near = true; break; }
+        if (!near) return;
+        applyDamage(tg, pl, dmg, 'bow', zone, A.o);
         break;
       }
       case 'nade': {
