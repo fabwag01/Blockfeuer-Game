@@ -1474,7 +1474,7 @@ function moveAxis(a, dt, h) {
   me.p[a] = old; me.v[a] = 0;
 }
 // Rutschen: aus vollem Lauf (Sprint) Strg/C drücken -> flach über den Boden gleiten. Zielen und Schießen gehen dabei.
-const SLIDE = { MIN: 6.6, START: 8.8, MAX: 10.4, DUR: 0.95, FRIC: 1.15, DEC: 2.4, END: 3.0, CD: 0.6 };
+const SLIDE = { MIN: 6.6, START: 9.2, MAX: 10.8, DUR: 1.2, FRIC: 1.0, DEC: 2.1, END: 3.0, CD: 0.6 };
 function startSlide(t, hs) {
   const d = hs > 0.01 ? [me.v[0] / hs, me.v[2] / hs] : [-Math.sin(me.yaw), -Math.cos(me.yaw)];
   const v = Math.min(SLIDE.MAX, Math.max(hs * 1.06, SLIDE.START));
