@@ -10,6 +10,8 @@ Ein 3D-Shooter im Stil von CS, der komplett im Browser läuft. Über **GitHub Pa
 - **Spielerfiguren:** Soldaten aus runden Formen mit Tarnmuster in der Spielerfarbe, Plattenträger mit Magazintaschen, Rucksack, Armbinde, Helm mit Schutzbrille; Arme greifen per IK an die Waffe, Beine laufen mit Kniegelenken, eigene Posen für Ducken, Springen und Rutschen
 - **Grafik:** Low-Poly-Stil mit flächigen Materialien, Echtzeit-Schatten, spiegelnde Fenster, Himmel mit Wolken, drei Qualitätsstufen (Standard: Mittel)
 - **Utility:** HE-, Blend- und Rauchgranate, Medipacks
+- **Werkzeug-Slot (Taste T):** Medipack, Munitionspaket, Claymore, Panzermine oder Raketenwerfer – im Loadout wählbar
+- **Fahrzeuge auf Küstenland:** ziviles Quad (Fahrer + Beifahrer) und Militär-Quad mit drehbarem MG auf der Ladefläche, das ein zweiter Spieler bedient
 - **Belohnung:** Wer eine Runde gewinnt, öffnet ein Glückspaket mit einem zufälligen Waffen-Skin
 - **Lobby:** Nach dem Erstellen landet ihr in einer Lobby mit Spiel-Code, Spielerliste, Modus, Karte, Anzahl und Stärke der Bots – erst der Host startet das Spiel. Nach jeder Runde geht es dorthin zurück.
 - **Zombies:** Koop-Modus auf der eigenen Karte „Tankstelle“ (Dämmerung): Welle um Welle von Zombies, Coins für Kills, Shop mit Waffen, Munition, Granaten, Medipacks, Schutzweste und Geschütztürmen
@@ -79,10 +81,12 @@ Gut zu wissen:
 | F | Killserien-Belohnung einsetzen (die zuletzt verdiente zuerst) |
 | 7 | Emote „6 7“: beide Hände wippen im Wechsel, die Kamera schaut von außen zu (Maus dreht um die Figur). Bewegen, Schießen oder 7 beendet es |
 | 4 / 5 / 6 | HE- / Blend- / Rauchgranate (G wechselt durch) |
+| T | Werkzeug (Medipack, Munitionspaket, Claymore, Mine oder Raketenwerfer) |
+| E | In ein Quad einsteigen bzw. aussteigen (nächster freier Platz: erst Fahrer, dann Beifahrer bzw. MG) |
 | Tab | Scoreboard |
 | Enter | Chat |
 | B | Zombies: Shop öffnen · Schießstand: Waffe wählen |
-| E | Schießstand: Challenge starten |
+| E | Schießstand: Challenge starten (sonst: Fahrzeug) |
 | Esc | Menü: Loadout, Maus, Sichtfeld, Lautstärke, Grafik, Vollbild, zurück zur Lobby, Einladungslink |
 
 **Strg+W:** Wer geduckt vorwärts läuft oder aus dem Sprint rutscht, drückt Strg+W – das schließt normalerweise den Browser-Tab. Im Spiel fragt der Browser deshalb vorher nach („Seite verlassen?“ → *Abbrechen*). Sicherer ist **Esc → Vollbild**: Im Vollbild sperrt das Spiel die Tastenkombination (Chrome/Edge). Alternativ duckt auch **C**.
@@ -121,9 +125,40 @@ Wer im **Deathmatch** oder bei **Punkt erobern** mehrere Gegner hintereinander a
 - **Gun Game:** keine Killserien. **Zombies:** dieselben Belohnungen nach 25/50/75/100 Zombies ohne eigenen Tod.
 - **Bots** verdienen auch Serien und setzen ihre Belohnungen nach ein paar Sekunden automatisch ein.
 
+## Werkzeug-Slot
+
+Neben Primär- und Sekundärwaffe wählst du im Loadout ein **Werkzeug** (nicht im Gun Game). Taste **T** nimmt es in die Hand, Linksklick legt es vor dir ab bzw. feuert. Ein **Munitionspaket** füllt auch Raketen nach.
+
+| Werkzeug | Anzahl | Wirkung |
+|---|---|---|
+| Medipack | 2 | Tasche am Boden, heilt dich und dein Team im Umkreis von 3,6 m (10 LP/s für 12 s) |
+| Munitionspaket | 2 | Füllt Granaten, Raketen und im Zombie-Modus die Munition für dich und dein Team (je Spieler einmal, 15 s lang) |
+| Claymore | 2 | Richtmine mit sichtbarem Stolperlaser (eigenes Team grün, Gegner rot): explodiert nach vorne, wenn ein Gegner davor vorbeiläuft. Scharf nach 1,5 s |
+| Panzermine | 2 | Liegt flach am Boden, reagiert nur auf **Fahrzeuge mit Gegnern** und zerstört ein Quad fast sicher |
+| Raketenwerfer | 3 Raketen | Rakete mit leichtem Bogen, großer Explosion (auch gegen Fahrzeuge: ein ziviles Quad fällt mit einem Treffer, das Militär-Quad mit zwei). Nachladen dauert 2,4 s |
+
+Von jeder Sorte liegen höchstens zwei Stück pro Spieler; das älteste verschwindet beim dritten. Abgelegtes bleibt bis zu 4 Minuten liegen (Medipack 12 s, Munitionspaket 15 s).
+
+## Fahrzeuge
+
+Auf **Küstenland** stehen Quads: in jedem Lager zwei zivile und ein Militär-Quad, dazu weitere am Dorf, am Bahnhof, am Hafen und vor den beiden Stützpunkten. Mit **E** steigst du ein (Fahrer zuerst, dann der zweite Platz) und wieder aus.
+
+| | Ziviles Quad | Militär-Quad |
+|---|---|---|
+| Plätze | Fahrer + Beifahrer | Fahrer + MG-Schütze auf der Plattform |
+| Tempo | bis 61 km/h, wendig | bis 54 km/h, etwas träger |
+| Panzerung | 240 | 340 |
+| Bewaffnung | Beifahrer schießt mit der eigenen Waffe | drehbares MG mit endloser Munition, überhitzt bei Dauerfeuer |
+
+- **Fahrer:** W/S Gas und Bremse (rückwärts), A/D lenken, Leertaste Handbremse. Die Kamera schaut von hinten; mit der Maus schaust du dich um, nach kurzer Zeit schwenkt sie wieder hinter das Quad. Bergauf wird das Quad langsamer, über Kuppen springt es.
+- **MG-Schütze:** Maus dreht das MG, Linksklick feuert. Wer zu lange durchhält, muss warten, bis der Lauf abgekühlt ist.
+- **Beifahrer:** schaut aus den eigenen Augen und schießt ganz normal (auch Granaten und Raketenwerfer).
+- **Schaden:** Kugeln treffen zuerst die Karosserie (40 % Schaden), Explosionen voll. Wird ein Quad zerstört, sterben die Insassen; das Wrack brennt kurz und das Quad steht nach 25 s wieder an seinem Platz. Verlassene Quads kehren nach 90 s zurück. Ab etwa 22 km/h überfährt man Gegner.
+- Eigenes Team beschädigt besetzte eigene Fahrzeuge nicht.
+
 ## Küstenland (große Karte)
 
-Etwa 230 × 190 m mit echtem Gelände (Hügel, Senken, Sandstrand, Meer) – groß genug, um später Fahrzeuge einzubauen.
+Etwa 230 × 190 m mit echtem Gelände (Hügel, Senken, Sandstrand, Meer) und Quads zum Fahren.
 
 | Punkt | Ort | Was dort steht |
 |---|---|---|

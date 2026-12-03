@@ -24,6 +24,9 @@
     // Pfeile fliegen als Geschoss mit Fallkurve (arrow = m/s bei voller Spannung), nach jedem Schuss wird neu eingelegt.
     bow:      { name: 'Jagdbogen',    short: 'Bogen',    cls: 'bow',     rk: 'arrow', dmg: 80,  head: 2.0, rpm: 75,  auto: false, mag: 1,  reload: 0.5, ads: 0.2,  spread: 0.0015, move: 0.02,  kick: 0,     bloom: 0,     pellets: 1, fs: 99, fe: 150, fmin: 1,    speed: 1.0, arrow: 68, drawT: 0.55 },
     sword:    { name: 'Langschwert',  short: 'Schwert',  cls: 'sword',   rk: 'none',  dmg: 75,  head: 1.0, rpm: 72,  auto: true,  mag: 0,  reload: 0,   ads: 0.2,  spread: 0,      move: 0,     kick: 0,     bloom: 0,     pellets: 1, fs: 9,  fe: 10,  fmin: 1,    speed: 1.08, melee: true, range: 3.0 },
+    // Raketenwerfer (Werkzeug-Slot): Rakete als Geschoss, großer Schaden an Fahrzeugen. Quad-MG: nur für den Schützen auf dem Militär-Quad
+    rpg:      { name: 'Raketenwerfer', short: 'RPG',    cls: 'launcher', rk: 'rocket', dmg: 120, head: 1.0, rpm: 40,  auto: false, mag: 1,  reload: 2.4, ads: 0.3,  spread: 0.003, move: 0.05, kick: 0,     bloom: 0,     pellets: 1, fs: 99, fe: 150, fmin: 1,    speed: 0.88, tool: true },
+    vmg:      { name: 'Quad-MG',      short: 'Quad-MG',  cls: 'lmg',     rk: 'none',  dmg: 22,  head: 1.5, rpm: 640, auto: true,  mag: 999, reload: 0,  ads: 0.2,  spread: 0.011, move: 0,    kick: 0,     bloom: 0,     pellets: 1, fs: 30, fe: 90,  fmin: 0.6,  speed: 1, mounted: true },
     knife:    { name: 'Kampfmesser',  short: 'Messer',   cls: 'knife',   rk: 'none',  dmg: 55,  head: 1.0, rpm: 110, auto: true,  mag: 0,  reload: 0,   ads: 0.2,  spread: 0,      move: 0,     kick: 0,     bloom: 0,     pellets: 1, fs: 9,  fe: 10,  fmin: 1,    speed: 1.14, melee: true, range: 2.3 }
   };
   // Gun-Game-Leiter: jeder Kill = nächste Stufe, letzte Stufe = Messer-Kill zum Sieg
@@ -37,11 +40,30 @@
   const STREAK_BY = {}; for (const s of STREAKS) STREAK_BY[s.k] = s;
   const streakMult = mode => mode === 'zombies' ? 5 : (mode === 'dm' || mode === 'ctp') ? 1 : 0;
   const KS = { droneDur: 20, mSpeed: 30, mBoost: 68, mTime: 10, mR: 7.5, mDmg: 230, airR: 6.5, airDmg: 170, airDelay: 2.6, airN: 5, airGap: 5.5, jugHp: 300, jugSpeed: 0.82, bounty: 30 };
+  // Werkzeuge (dritter Slot, Taste T): Anzahl pro Leben; Gun Game ohne Werkzeug
+  const TOOLS = {
+    medbag:   { n: 'Medipack', short: 'Medi', d: 'Abwerfen: heilt dich und dein Team in der Nähe (10 LP/s für 12 s)', count: 2 },
+    ammobag:  { n: 'Munitionspaket', short: 'Munition', d: 'Abwerfen: füllt Granaten, Raketen und im Zombie-Modus Munition für dich und dein Team auf', count: 2 },
+    claymore: { n: 'Claymore', short: 'Claymore', d: 'Richtmine mit Stolperlaser – explodiert, wenn ein Gegner davor vorbeiläuft', count: 2 },
+    mine:     { n: 'Panzermine', short: 'Mine', d: 'Auf den Boden legen – explodiert, wenn ein gegnerisches Fahrzeug darüberfährt', count: 2 },
+    rpg:      { n: 'Raketenwerfer', short: 'RPG', d: 'Eine Rakete geladen, zwei in Reserve – stark gegen Fahrzeuge und Gruppen', count: 3 }
+  };
+  const TOOL_KEYS = ['medbag', 'ammobag', 'claymore', 'mine', 'rpg'];
+  const toolOf = (mode, lo) => mode === 'gungame' || !lo ? null : lo.t;
+  const GAD = { claymore: { r: 3.4, cos: 0.55, dmg: 140, R: 6.5, vdmg: 70 }, mine: { r: 1.7, dmg: 90, R: 4.5, vdmg: 330 }, medbag: { r: 3.6, hps: 10, dur: 12 }, ammobag: { r: 3.6, dur: 15 },
+    rocket: { speed: 46, g: 2.2, R: 4.2, dmg: 125, vdmg: 270 }, life: 240 };
+  // ------------------------------------------------------------- Fahrzeuge
+  // Quads: Vorderseite -z, y = 0 am Boden. seats: Sitzart je Platz ('drive' Fahrer, 'ride' Beifahrer, 'gun' MG-Schütze)
+  const VEH = {
+    quad:  { n: 'Quad', hp: 240, max: 17, acc: 9, rev: 6, turn: 1.9, seats: ['drive', 'ride'], len: [-1.15, 1.15], seat: [[0, 1.02, 0.12], [0, 1.08, 0.68]] },
+    mquad: { n: 'Militär-Quad', hp: 340, max: 15, acc: 8, rev: 5.5, turn: 1.7, seats: ['drive', 'gun'], len: [-1.15, 1.6], seat: [[0, 1.02, -0.08], [0, 0.98, 1.2]], gun: [0, 1.98, 0.9] }
+  };
+  const VHALF = 0.68, VTOP = 1.15;
   const ARROW_G = 9; // Fallbeschleunigung der Pfeile (etwas weniger als echte Schwerkraft, fühlt sich besser an)
   const LADDER = ['pistol', 'revolver', 'smg', 'shotgun', 'm4', 'ak', 'lmg', 'scout', 'longbow', 'knife'];
   const PRIMARY = ['smg', 'shotgun', 'm4', 'ak', 'lmg', 'scout', 'longbow', 'bow'];
   const SECONDARY = ['pistol', 'revolver', 'sword'];
-  const CLASS_NAME = { pistol: 'Pistole', smg: 'MP', shotgun: 'Schrotflinte', rifle: 'Sturmgewehr', lmg: 'MG', sniper: 'Scharfschütze', knife: 'Nahkampf', bow: 'Bogen', sword: 'Nahkampf' };
+  const CLASS_NAME = { launcher: 'Werfer', pistol: 'Pistole', smg: 'MP', shotgun: 'Schrotflinte', rifle: 'Sturmgewehr', lmg: 'MG', sniper: 'Scharfschütze', knife: 'Nahkampf', bow: 'Bogen', sword: 'Nahkampf' };
 
   // ---------------------------------------------------------------- Aufsätze
   const ATT = {
@@ -73,7 +95,7 @@
   const ATT_SLOT_NAME = { sight: 'Visier', muzzle: 'Mündung', under: 'Unterlauf', mag: 'Magazin' };
   function compat(key) {
     const c = WEAPONS[key] && WEAPONS[key].cls;
-    if (!c || c === 'knife' || c === 'sword' || c === 'bow') return null; // Nahkampf und Bogen: keine Aufsätze
+    if (!c || c === 'knife' || c === 'sword' || c === 'bow' || c === 'launcher' || WEAPONS[key].mounted) return null; // Nahkampf und Bogen: keine Aufsätze
     if (c === 'pistol') return { sight: ['iron', 'reddot'], muzzle: ['none', 'sup', 'comp'], under: ['none', 'laser'], mag: ['std', 'ext', 'fast'] };
     if (c === 'shotgun') return { sight: ['iron', 'reddot', 'holo'], muzzle: ['none', 'comp'], under: ['none', 'vgrip', 'agrip', 'laser'], mag: ['std', 'ext', 'fast'] };
     if (c === 'sniper') return { sight: ['scope', 'acog', 'reddot'], muzzle: ['none', 'sup', 'comp'], under: ['none', 'vgrip', 'laser'], mag: ['std', 'ext', 'fast'] };
@@ -102,7 +124,7 @@
   }
   function sanitizeLoadout(lo) {
     lo = lo && typeof lo === 'object' ? lo : {};
-    const out = { p: PRIMARY.indexOf(lo.p) >= 0 ? lo.p : 'm4', s: SECONDARY.indexOf(lo.s) >= 0 ? lo.s : 'pistol', att: {}, skin: {} };
+    const out = { p: PRIMARY.indexOf(lo.p) >= 0 ? lo.p : 'm4', s: SECONDARY.indexOf(lo.s) >= 0 ? lo.s : 'pistol', t: TOOL_KEYS.indexOf(lo.t) >= 0 ? lo.t : 'medbag', att: {}, skin: {} };
     // Zombie-Modus: gekaufte Waffen (Primär anfangs keine, Sekundär Pistole)
     out.zp = PRIMARY.indexOf(lo.zp) >= 0 ? lo.zp : null; out.zs = SECONDARY.indexOf(lo.zs) >= 0 ? lo.zs : 'pistol';
     if (lo.skin && typeof lo.skin === 'object') for (const k of Object.keys(WEAPONS)) if (FINISHES[lo.skin[k]]) out.skin[k] = lo.skin[k];
@@ -155,7 +177,7 @@
     let x = rnd() * 100, r = 0;
     while (r < RARITY.length - 1 && x >= RARITY[r].w) { x -= RARITY[r].w; r++; }
     const fs = Object.keys(FINISHES).filter(k => FINISHES[k].r === r);
-    const pool = Object.keys(WEAPONS).filter(k => r >= 3 || k !== 'knife');
+    const pool = Object.keys(WEAPONS).filter(k => (r >= 3 || k !== 'knife') && !WEAPONS[k].mounted);
     return pool[Math.floor(rnd() * pool.length) % pool.length] + ':' + fs[Math.floor(rnd() * fs.length) % fs.length];
   }
   function skinInfo(id) {
@@ -206,6 +228,8 @@
   const TEAMS = [{ n: 'Blau', hue: 212, css: '#4f8dff' }, { n: 'Rot', hue: 4, css: '#ff4f45' }];
   function slotWeapon(mode, lvl, lo, slot, jugg) {
     if (slot === 2) return 'knife';
+    if (slot === 6) return mode !== 'gungame' && lo && lo.t === 'rpg' ? 'rpg' : null; // Werkzeug-Slot (nur der Raketenwerfer ist eine Waffe)
+    if (slot === 9) return 'vmg';
     if (jugg && slot === 0) return 'lmg'; // Juggernaut trägt immer das MG
     if (mode === 'zombies') return slot === 0 ? (lo && lo.zp) || null : slot === 1 ? (lo && lo.zs) || 'pistol' : null;
     if (mode === 'gungame') return slot === 0 ? LADDER[Math.max(0, Math.min(LADDER.length - 1, lvl | 0))] : null;
@@ -1320,8 +1344,16 @@
     ];
     near.forEach((l, i) => l.forEach(([x, z]) => spawns.push([x, 40, z, i])));
     const items = [[-90, 40, -32], [90, 40, -32], [-26, 40, -32], [26, 40, -32], [-50, 40, 50.5], [62, 40, 45.5], [0, 40, 12], [-60, 40, 0], [60, 40, 0], [0, 40, -72]];
+    // Fahrzeuge: in jedem Lager zwei zivile Quads und ein Militär-Quad, dazu neutrale an Dorf, Bahnhof, Hafen und Stützpunkten
+    const vehicles = [];
+    for (const sx of [1, -1]) {
+      const yaw = sx > 0 ? Math.PI / 2 : -Math.PI / 2, team = sx > 0 ? 0 : 1;
+      vehicles.push({ k: 'quad', p: [108 * sx, 9.8], yaw, team }, { k: 'quad', p: [108 * sx, 13.4], yaw, team }, { k: 'mquad', p: [108 * sx, 17], yaw, team });
+    }
+    vehicles.push({ k: 'quad', p: [-24, -40.5], yaw: Math.PI / 2, team: -1 }, { k: 'quad', p: [-70, 37], yaw: -Math.PI / 2, team: -1 }, { k: 'quad', p: [26, 55], yaw: Math.PI / 2, team: -1 },
+      { k: 'mquad', p: [-78, -36], yaw: -Math.PI / 2, team: -1 }, { k: 'mquad', p: [78, -36], yaw: Math.PI / 2, team: -1 });
     return {
-      HX, HZ, spawns, items, points, cpRate: 0.4, cpLimit: 300, big: true,
+      HX, HZ, spawns, items, points, cpRate: 0.4, cpLimit: 300, big: true, vehicles,
       point: [points[2][0], points[2][1], points[2][2], points[2][3]],
       terrain: { x0: -HX - 70, z0: -HZ - 70, x1: HX + 70, z1: HZ + 50, cs: 2.5, h: H, paint },
       env: { sun: [0.5, 0.72, 0.3], sunCol: [3.1, 2.9, 2.6], ambT: [0.36, 0.42, 0.52], ambB: [0.25, 0.24, 0.2], fog: [0.72, 0.8, 0.88], fogD: 0.0042, skyZ: [0.22, 0.45, 0.82], skyH: [0.78, 0.85, 0.92], sunC: [1, 0.95, 0.85], clouds: 0.45 }
@@ -1405,6 +1437,7 @@
     MAP.spawns = res.spawns.map(s => { const o = [s[0], groundAt(s[0], s[1], s[2]), s[2]]; if (s[3] !== undefined) o.tag = s[3]; return o; });
     MAP.points.forEach(P => { if (res.terrain && P[1] === undefined) P[1] = groundAt(P[0], 60, P[2]); });
     MAP.items = res.items.map(s => [s[0], groundAt(s[0], s[1], s[2]), s[2]]);
+    MAP.vehicles = (res.vehicles || []).map((v, i) => ({ id: i + 1, k: v.k, team: v.team, yaw: v.yaw, p: [v.p[0], groundAt(v.p[0], 40, v.p[1]), v.p[1]] }));
     return MAP;
   }
 
@@ -1510,6 +1543,19 @@
     if (t >= 0 && (!best || t < best.t - 0.05)) best = { t: t, zone: 2 };
     return best;
   }
+  // Strahl gegen ein Fahrzeug (gedrehter Kasten, nur Gierwinkel). v = { k, p, yaw }. Liefert t oder -1.
+  function rayVeh(ox, oy, oz, dx, dy, dz, v) {
+    const T = VEH[v.k], c = Math.cos(v.yaw), s = Math.sin(v.yaw), rx = ox - v.p[0], rz = oz - v.p[2];
+    const lx = rx * c - rz * s, lz = rx * s + rz * c, ldx = dx * c - dz * s, ldz = dx * s + dz * c;
+    return rayAABB(lx, oy - v.p[1], lz, ldx, dy, ldz, -VHALF, 0.05, T.len[0], VHALF, VTOP, T.len[1]);
+  }
+  // Punkt im Fahrzeugraum -> Welt (mit Neigung): v = { p, yaw, pitch, roll }
+  function vehMat(v, x, y, z) {
+    const cr = Math.cos(v.roll || 0), sr = Math.sin(v.roll || 0), cp = Math.cos(v.pitch || 0), sp = Math.sin(v.pitch || 0), cy = Math.cos(v.yaw), sy = Math.sin(v.yaw);
+    let X = x * cr - y * sr, Y = x * sr + y * cr, Z = z;            // rollen (um z)
+    const Y2 = Y * cp - Z * sp, Z2 = Y * sp + Z * cp; Y = Y2; Z = Z2; // nicken (um x)
+    return [v.p[0] + X * cy + Z * sy, v.p[1] + Y, v.p[2] - X * sy + Z * cy];
+  }
   function losClear(a, b) {
     const dx = b[0] - a[0], dy = b[1] - a[1], dz = b[2] - a[2];
     const d = Math.sqrt(dx * dx + dy * dy + dz * dz);
@@ -1576,7 +1622,7 @@
   setMap('stadt');
 
   return {
-    RARITY, FINISHES, rollSkin, skinInfo, TEAMS, ARROW_G, terrainH, STREAKS, STREAK_BY, streakMult, KS,
+    RARITY, FINISHES, rollSkin, skinInfo, TEAMS, ARROW_G, terrainH, TOOLS, TOOL_KEYS, toolOf, GAD, VEH, VHALF, VTOP, rayVeh, vehMat, STREAKS, STREAK_BY, streakMult, KS,
     ZTYPES, TURRETS, ZSHOP,
     WEAPONS, LADDER, PRIMARY, SECONDARY, CLASS_NAME, ATT, ATT_SLOTS, ATT_SLOT_NAME, NADES, PLAYER, MODES, MAPS, MAT, MAP,
     compat, stats, sanitizeLoadout, randomLoadout, slotWeapon, setMap, groundAt,

@@ -102,6 +102,16 @@
   #nades span b { color: var(--txt); margin-right: 4px; }
   #nades span.sel { border-color: var(--acc); color: #fff; }
   #nades span.empty { opacity: .3; }
+  #toolbox { display: none; margin-top: 6px; margin-left: auto; width: max-content; font-size: 12px; padding: 3px 7px; background: rgba(0, 0, 0, .5); border: 1px solid var(--line); color: var(--dim); }
+  #toolbox.sel { border-color: var(--acc); color: #fff; }
+  #toolbox.empty { opacity: .35; }
+  #vhud { right: 22px; bottom: 182px; display: none; min-width: 250px; text-align: left; background: rgba(0, 0, 0, .5); border: 1px solid var(--line); padding: 7px 12px; font-size: 13px; }
+  #vhud .row2 { display: flex; justify-content: space-between; gap: 12px; }
+  #vhud .bar { height: 6px; background: rgba(255, 255, 255, .12); margin-top: 6px; }
+  #vhud .bar i { display: block; height: 100%; width: 100%; background: #7cd67c; }
+  #vhud #vhheat { display: none; }
+  #vhud #vhkeys { color: var(--dim); font-size: 11px; margin-top: 5px; }
+  #vprompt { left: 50%; top: 60%; transform: translateX(-50%); display: none; background: rgba(0, 0, 0, .55); padding: 6px 12px; font-size: 14px; border: 1px solid var(--line); }
 
   #ladder { left: 50%; bottom: 16px; transform: translateX(-50%); display: flex; gap: 3px; font-size: 11px; letter-spacing: .04em; text-transform: uppercase; }
   #ladder span { padding: 4px 8px; background: rgba(0, 0, 0, .5); color: var(--dim); border-bottom: 2px solid transparent; }
@@ -286,7 +296,10 @@
     <div id="wname"></div>
     <div id="watt"></div>
     <div id="nades"><span><b>4</b>HE</span><span><b>5</b>Blend</span><span><b>6</b>Rauch</span></div>
+    <div id="toolbox"></div>
   </div>
+  <div class="hud" id="vprompt"></div>
+  <div class="hud" id="vhud"><div class="row2"><b id="vhname"></b><span id="vhspd" class="mono"></span></div><div class="bar"><i id="vhhp"></i></div><div class="bar" id="vhheat"><i id="vhheatbar"></i></div><div id="vhkeys"></div></div>
   <div class="hud" id="ladder"></div>
   <div class="hud" id="sb"></div>
   <div class="hud" id="win"></div>
@@ -331,6 +344,8 @@
           <span><kbd>R</kbd></span><span>Nachladen</span>
           <span><kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd> <kbd>Q</kbd></span><span>Primär · Sekundär · Messer · letzte</span>
           <span><kbd>4</kbd> <kbd>5</kbd> <kbd>6</kbd></span><span>HE-, Blend-, Rauchgranate</span>
+          <span><kbd>T</kbd></span><span>Werkzeug: Medipack, Munitionspaket, Claymore, Mine oder Raketenwerfer</span>
+          <span><kbd>E</kbd></span><span>Ins Quad einsteigen / aussteigen (Fahrer, Beifahrer oder MG)</span>
           <span><kbd>V</kbd></span><span>Schneller Messerangriff (ohne Waffenwechsel)</span>
           <span><kbd>F</kbd></span><span>Killserien-Belohnung einsetzen</span>
           <span><kbd>7</kbd></span><span>Emote „6 7“</span>
