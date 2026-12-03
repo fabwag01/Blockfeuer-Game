@@ -178,7 +178,7 @@ Etwa 230 × 190 m mit echtem Gelände (Hügel, Senken, Sandstrand, Meer) und Qua
   - Auf den Straßen zwischen Dorf und Stützpunkten steht je ein Kontrollposten mit Wachhäuschen, Schranke und Sandsäcken. Auf dem Dorfplatz geben Marktstände Deckung.
   - Am Strand im Nordwesten gibt es einen Badesteg mit Booten, Strandhütten, einen Rettungsturm, Sonnenschirme, Palmen und ein Volleyballnetz.
   - Im Hafen stehen ein Tanklager, Prellböcke am Gleisende und Signale entlang der Strecke. Auf dem Meer fahren Segelboote und Kutter, am Horizont liegt ein Frachter.
-- **Sprungschanzen:** Vor beiden Teamlagern liegt eine Schanze aus Erde. Mit Schwung springt das Quad gut 10 m weit.
+- **Sprungschanzen:** Vor beiden Teamlagern liegt eine Schanze aus Erde. Mit Vollgas springt das Quad bis zu etwa 10 m weit.
 - **Punkt erobern** auf Küstenland: Jeder gehaltene Punkt bringt deinem Team 0,4 Punkte pro Sekunde, 300 gewinnen. Oben siehst du A–E in der Farbe des Besitzers, im Bild schweben Markierungen mit Entfernung über den Punkten.
 - **Spawn:** Blau startet im Lager im Osten, Rot im Westen. Sobald dein Team Punkte hält, spawnst du auch in deren Nähe (nicht, solange dort gekämpft wird).
 - Deathmatch und Gun Game gehen auf der Karte auch – dann wird überall gespawnt.
