@@ -82,7 +82,8 @@ Gut zu wissen:
 | 7 | Emote „6 7“: beide Hände wippen im Wechsel, die Kamera schaut von außen zu (Maus dreht um die Figur). Bewegen, Schießen oder 7 beendet es |
 | 4 / 5 / 6 | HE- / Blend- / Rauchgranate (G wechselt durch) |
 | T | Werkzeug (Medipack, Munitionspaket, Claymore, Mine oder Raketenwerfer) |
-| E | In ein Quad einsteigen bzw. aussteigen (nächster freier Platz: erst Fahrer, dann Beifahrer bzw. MG) |
+| E | In ein Quad einsteigen bzw. aussteigen. Von hinten steigst du direkt ans MG (bzw. auf den Beifahrersitz), sonst auf den Fahrersitz |
+| X (im Quad) | Platz wechseln, z. B. vom Fahrersitz ans MG – auch wenn der Fahrersitz danach leer ist |
 | Tab | Scoreboard |
 | Enter | Chat |
 | B | Zombies: Shop öffnen · Schießstand: Waffe wählen |
@@ -141,7 +142,7 @@ Von jeder Sorte liegen höchstens zwei Stück pro Spieler; das älteste verschwi
 
 ## Fahrzeuge
 
-Auf **Küstenland** stehen Quads: in jedem Lager zwei zivile und ein Militär-Quad, dazu weitere am Dorf, am Bahnhof, am Hafen und vor den beiden Stützpunkten. Mit **E** steigst du ein (Fahrer zuerst, dann der zweite Platz) und wieder aus.
+Auf **Küstenland** stehen Quads: in jedem Lager zwei zivile und ein Militär-Quad, dazu weitere am Dorf, am Bahnhof, am Hafen und vor den beiden Stützpunkten. Mit **E** steigst du ein und wieder aus: Stehst du hinter dem Quad, kommst du direkt ans MG bzw. auf den Beifahrersitz, sonst auf den Fahrersitz (ist der gewünschte Platz besetzt, nimmst du den anderen). Mit **X** wechselst du im Quad den Platz – so kannst du auch allein anhalten, ans MG springen und wieder zurück ans Steuer. Ohne Fahrer bleibt das Quad stehen.
 
 | | Ziviles Quad | Militär-Quad |
 |---|---|---|

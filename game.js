@@ -1177,25 +1177,39 @@ function nearVeh(maxD) {
   for (const v of VH.values()) { if (v.dead) continue; const d = Math.hypot(v.p[0] - me.p[0], v.p[2] - me.p[2]); if (d < bd && Math.abs(v.p[1] - me.p[1]) < 2.5) { bd = d; best = v; } }
   return best;
 }
+// Platzwahl: wer hinter dem Fahrzeug steht, bekommt zuerst den hinteren Platz (MG bzw. Beifahrer), sonst den Fahrersitz
+function prefSeat(v) {
+  const c = Math.cos(v.yaw), sn = Math.sin(v.yaw), lz = (me.p[0] - v.p[0]) * sn + (me.p[2] - v.p[2]) * c;
+  const order = lz > 0.55 ? [1, 0] : [0, 1];
+  return order.find(i => !v.seat[i]) ?? -1;
+}
+function switchSeat(t) {
+  const v = myVeh(); if (!v) return;
+  const to = 1 - me.veh.s;
+  if (v.seat[to]) { announce('Platz besetzt', '', 1); return; }
+  send({ t: 'vswitch' });
+}
 function useVehKey(t) {
   if (!me.alive || gameState !== 'play') return false;
   if (me.veh) { exitSeat(t, false); return true; }
   const v = nearVeh(3.3); if (!v) return false;
-  const s = !v.seat[0] ? 0 : !v.seat[1] ? 1 : -1;
+  const s = prefSeat(v);
   if (s < 0) { announce('Besetzt', '', 1); return true; }
   send({ t: 'venter', id: v.id, s });
   return true;
 }
 function enterSeat(v, s, t) {
   if (me.emote) endEmote();
+  const wasDrive = me.veh && me.veh.id === v.id && seatKind(v, me.veh.s) === 'drive', wasYaw = wasDrive ? v.yaw + (me.vcam || 0) : me.yaw;
+  if (wasDrive) { v.local = false; v.spd = 0; v.snaps = [{ t, p: v.p.slice(), yaw: v.yaw, pitch: v.pitch, roll: v.roll, ty: v.ty, tp: v.tp, spd: 0 }]; }
   me.veh = { id: v.id, s }; me.slide = false; me.ads = 0; me.adsWant = false; me.reload = null; me.draw = 0; me.drawing = false; me.v = [0, 0, 0];
   const kind = seatKind(v, s);
   if (kind === 'drive') { v.local = true; v.vy = 0; v.air = false; v.spd = 0; me.vcam = 0; me.vcamT = t; me.pitch = -0.2; me.ramT = {}; }
-  else me.yaw = v.yaw;
+  else { me.yaw = wasDrive ? wasYaw : v.yaw; if (kind === 'gun') { v.ty = me.yaw; me.pitch = 0; } }
   if (kind === 'ride' && me.slot > 2) me.slot = curKey(0) ? 0 : 1;
   me.mgHeat = 0; me.mgOver = false;
   Snd.door();
-  announce(kind === 'drive' ? 'Fahrer' : kind === 'gun' ? 'MG-Schütze' : 'Beifahrer', kind === 'drive' ? 'W/S Gas/Bremse · A/D lenken · Leertaste Handbremse · E aussteigen' : kind === 'gun' ? 'Maus zielt · Linksklick feuert · E aussteigen' : 'Du kannst mit deiner Waffe schießen · E aussteigen', 2.4);
+  announce(kind === 'drive' ? 'Fahrer' : kind === 'gun' ? 'MG-Schütze' : 'Beifahrer', kind === 'drive' ? 'W/S Gas/Bremse · A/D lenken · Leertaste Handbremse · X Platz wechseln · E aussteigen' : kind === 'gun' ? 'Maus zielt · Linksklick feuert · X Platz wechseln · E aussteigen' : 'Du kannst mit deiner Waffe schießen · X Platz wechseln · E aussteigen', 2.4);
 }
 function exitSeat(t, fromServer) {
   const v = me.veh && VH.get(me.veh.id); const kind = v ? seatKind(v, me.veh.s) : '';
@@ -1503,13 +1517,13 @@ function vehHud(t) {
     const hp = clamp(v.hp, 0, 100); if (hc.vhp !== hp) { hc.vhp = hp; const b = $('vhhp'); b.style.width = hp + '%'; b.style.background = hp > 50 ? '#7cd67c' : hp > 25 ? '#e6b84a' : '#e5533d'; }
     setDisp('vhheat', kind === 'gun' ? 'block' : 'none');
     if (kind === 'gun') { const h = Math.round(clamp(me.mgHeat || 0, 0, 1) * 100); if (hc.vheat !== h + (me.mgOver ? 'o' : '')) { hc.vheat = h + (me.mgOver ? 'o' : ''); const b = $('vhheatbar'); b.style.width = h + '%'; b.style.background = me.mgOver ? '#e5533d' : '#f0a640'; } }
-    setTxt('vhkeys', kind === 'drive' ? 'W/S Gas · A/D lenken · Leertaste Handbremse · E aussteigen' : kind === 'gun' ? (me.mgOver ? 'ÜBERHITZT – kurz warten · ' : '') + 'Linksklick feuern · E aussteigen' : 'E aussteigen');
+    setTxt('vhkeys', (kind === 'drive' ? 'W/S Gas · A/D lenken · Leertaste Handbremse' : kind === 'gun' ? (me.mgOver ? 'ÜBERHITZT – kurz warten · ' : '') + 'Linksklick feuern' : 'Eigene Waffe') + (v.seat[1 - me.veh.s] ? '' : ' · X ' + (seatKind(v, 1 - me.veh.s) === 'gun' ? 'ans MG' : seatKind(v, 1 - me.veh.s) === 'drive' ? 'ans Steuer' : 'nach hinten')) + ' · E aussteigen');
   }
   // Hinweis zum Einsteigen
   let pr = '';
   if (!v && me.alive && gameState === 'play') {
     const n = nearVeh(3.3);
-    if (n) { const f = !n.seat[0] ? 0 : !n.seat[1] ? 1 : -1; pr = f < 0 ? vT(n).n + ' – besetzt' : 'E – ' + vT(n).n + ' (' + (f === 0 ? 'Fahrer' : seatKind(n, 1) === 'gun' ? 'MG-Schütze' : 'Beifahrer') + ')'; }
+    if (n) { const f = prefSeat(n); pr = f < 0 ? vT(n).n + ' – besetzt' : 'E – ' + vT(n).n + ' (' + (f === 0 ? 'Fahrer' : seatKind(n, 1) === 'gun' ? 'MG-Schütze' : 'Beifahrer') + ')'; }
   }
   setTxt('vprompt', pr); setDisp('vprompt', pr ? 'block' : 'none');
   // Werkzeug-Anzeige
@@ -2550,6 +2564,7 @@ window.addEventListener('keydown', e => {
     case 'Digit7': if (me.emote) endEmote(); else if (!me.veh) startEmote(t); break;
     case 'KeyE': if (useVehKey(t)) break; if (mode === 'range') rangeStart(t); break;
     case 'KeyT': setSlot(6, t); break;
+    case 'KeyX': if (me.veh && me.alive) switchSeat(t); break;
     case 'KeyB': if (mode === 'range') openLoadout('edit'); else if (mode === 'zombies') openShop(); break;
     case 'Tab': showSB = true; renderSB(); break;
     case 'Enter': openChat(); e.preventDefault(); break;

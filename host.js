@@ -395,6 +395,14 @@ function cfgMsg() { return { t: 'cfg', map: mapId, mode, limit: mode === 'ctp' ?
         break;
       }
       case 'vexit': { if (pl.veh) leaveVeh(pl); break; }
+      case 'vswitch': { // Platz im Fahrzeug wechseln (z. B. vom leeren Fahrersitz ans MG)
+        const v = vehOf(pl); if (!v || !pl.alive || v.dead) return;
+        const to = 1 - pl.veh.s; if (v.seat[to]) return;
+        v.seat[pl.veh.s] = 0; v.seat[to] = pl.id; pl.veh.s = to; v.lastUse = t; v.lastMove = t;
+        if (!v.seat[0]) v.spd = 0;
+        vehMsg(v);
+        break;
+      }
       case 'vram': { // überfahren: Fahrer meldet den Treffer, Host prüft Abstand und Tempo
         const v = vehOf(pl); if (!v || pl.veh.s !== 0 || Math.abs(v.spd) < 6) return;
         const q = players.get(m.id | 0); if (!q || !q.alive || q === pl || q.veh || mate(q, pl)) return;
