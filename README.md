@@ -76,6 +76,7 @@ Gut zu wissen:
 | R | Nachladen (bei der Schrotflinte: Schießen bricht das Nachladen ab) |
 | 1 / 2 / 3 / Q | Primärwaffe / Sekundärwaffe / Messer / letzte Waffe |
 | V | Schneller Messerangriff – sticht sofort zu und wechselt danach zurück zur Waffe |
+| F | Killserien-Belohnung einsetzen (die zuletzt verdiente zuerst) |
 | 7 | Emote „6 7“: beide Hände wippen im Wechsel, die Kamera schaut von außen zu (Maus dreht um die Figur). Bewegen, Schießen oder 7 beendet es |
 | 4 / 5 / 6 | HE- / Blend- / Rauchgranate (G wechselt durch) |
 | Tab | Scoreboard |
@@ -102,6 +103,23 @@ Nach jedem Tod (und beim Beitreten) öffnet sich der Loadout-Bildschirm. Im Deat
 | Vertikalgriff / Winkelgriff | −20 % Rückstoß bzw. 30 % schneller zielen |
 | Laser | −35 % Streuung aus der Hüfte – aber der Strahl ist für alle sichtbar |
 | Erweitertes / Schnellzieh-Magazin | +50 % Munition bzw. 30 % schneller nachladen |
+
+## Killserien
+
+Wer im **Deathmatch** oder bei **Punkt erobern** mehrere Gegner hintereinander ausschaltet, ohne selbst zu sterben, verdient Belohnungen. Unten in der Mitte siehst du deine Serie und die nächsten Stufen; mit **F** setzt du eine verdiente Belohnung ein. Verdiente Belohnungen bleiben auch nach dem eigenen Tod erhalten (bis zum Rundenende).
+
+| Kills in Folge | Belohnung | Wirkung |
+|---|---|---|
+| 5 | Aufklärungsdrohne | Kreist 20 s über der Karte; alle Gegner leuchten für dich (im Team-Modus für dein ganzes Team) rot durch Wände |
+| 10 | Gelenkte Rakete | Kamera wechselt in die Rakete hoch über der Karte: Maus lenkt, Linksklick = Turbo. Großer Einschlag (Radius 7,5 m), Gegner sind markiert. Dein Körper bleibt dabei stehen und ist angreifbar |
+| 15 | Luftschlag | Fadenkreuz auf eine Stelle richten, F drücken: rote Rauchmarkierung, nach knapp 3 s überfliegt ein Bomber die Stelle in deiner Blickrichtung und wirft fünf Bomben in einer Reihe |
+| 20 | Juggernaut | Gepanzerter Anzug mit 300 Leben und MG mit endloser Munition; dafür langsamer, kein Rutschen, und für alle gut erkennbar |
+
+- Kills durch Rakete und Luftschlag zählen **nicht** für die eigene Serie. Eigene Belohnungen treffen dich nicht selbst, Teamkameraden auch nicht.
+- **Kopfgeld:** Wer eine Serie ab 5 beendet, bekommt eine Ansage für alle und +30 Leben zusätzlich zur normalen Kill-Heilung.
+- Alle sehen im Killfeed, wer eine Serie erreicht und welche Belohnung eingesetzt wird; Gegner werden vor Rakete und Luftschlag gewarnt.
+- **Gun Game:** keine Killserien. **Zombies:** dieselben Belohnungen nach 25/50/75/100 Zombies ohne eigenen Tod.
+- **Bots** verdienen auch Serien und setzen ihre Belohnungen nach ein paar Sekunden automatisch ein.
 
 ## Bogen und Schwert
 

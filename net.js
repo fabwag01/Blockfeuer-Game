@@ -152,6 +152,7 @@ window.Net = (() => {
   return {
     detect, server, local, host, join, goOnline, inviteLink,
     get mode() { return st.mode; }, get code() { return st.code; }, get online() { return !!st.code; },
-    peerCount: () => st.peers.size
+    peerCount: () => st.peers.size,
+    get hostObj() { return st.host; } // nur zum Testen im eigenen Browser
   };
 })();

@@ -27,6 +27,16 @@
     knife:    { name: 'Kampfmesser',  short: 'Messer',   cls: 'knife',   rk: 'none',  dmg: 55,  head: 1.0, rpm: 110, auto: true,  mag: 0,  reload: 0,   ads: 0.2,  spread: 0,      move: 0,     kick: 0,     bloom: 0,     pellets: 1, fs: 9,  fe: 10,  fmin: 1,    speed: 1.14, melee: true, range: 2.3 }
   };
   // Gun-Game-Leiter: jeder Kill = nächste Stufe, letzte Stufe = Messer-Kill zum Sieg
+  // Killserien: Belohnungen nach 5/10/15/20 Kills ohne eigenen Tod (Zombies: 25/50/75/100 Zombies), Gun Game ohne Serien
+  const STREAKS = [
+    { n: 5, k: 'drone', name: 'Aufklärungsdrohne', short: 'Drohne', d: 'Zeigt 20 s lang alle Gegner durch Wände' },
+    { n: 10, k: 'missile', name: 'Gelenkte Rakete', short: 'Rakete', d: 'Von oben ins Ziel lenken – Klick = Turbo' },
+    { n: 15, k: 'air', name: 'Luftschlag', short: 'Luftschlag', d: 'Bombenteppich auf die Stelle im Fadenkreuz' },
+    { n: 20, k: 'jugg', name: 'Juggernaut', short: 'Juggernaut', d: '300 Leben, MG mit endloser Munition' }
+  ];
+  const STREAK_BY = {}; for (const s of STREAKS) STREAK_BY[s.k] = s;
+  const streakMult = mode => mode === 'zombies' ? 5 : (mode === 'dm' || mode === 'ctp') ? 1 : 0;
+  const KS = { droneDur: 20, mSpeed: 30, mBoost: 68, mTime: 10, mR: 7.5, mDmg: 230, airR: 6.5, airDmg: 170, airDelay: 2.6, airN: 5, airGap: 5.5, jugHp: 300, jugSpeed: 0.82, bounty: 30 };
   const ARROW_G = 9; // Fallbeschleunigung der Pfeile (etwas weniger als echte Schwerkraft, fühlt sich besser an)
   const LADDER = ['pistol', 'revolver', 'smg', 'shotgun', 'm4', 'ak', 'lmg', 'scout', 'longbow', 'knife'];
   const PRIMARY = ['smg', 'shotgun', 'm4', 'ak', 'lmg', 'scout', 'longbow', 'bow'];
@@ -194,8 +204,9 @@
     { id: 't:heavy', cat: 'Stationär', n: 'Schweres Geschütz', d: 'Langsam, sehr stark, 45 m, 90 s', c: 1500 }
   ];
   const TEAMS = [{ n: 'Blau', hue: 212, css: '#4f8dff' }, { n: 'Rot', hue: 4, css: '#ff4f45' }];
-  function slotWeapon(mode, lvl, lo, slot) {
+  function slotWeapon(mode, lvl, lo, slot, jugg) {
     if (slot === 2) return 'knife';
+    if (jugg && slot === 0) return 'lmg'; // Juggernaut trägt immer das MG
     if (mode === 'zombies') return slot === 0 ? (lo && lo.zp) || null : slot === 1 ? (lo && lo.zs) || 'pistol' : null;
     if (mode === 'gungame') return slot === 0 ? LADDER[Math.max(0, Math.min(LADDER.length - 1, lvl | 0))] : null;
     if (!lo) return slot === 0 ? 'm4' : 'pistol';
@@ -1004,7 +1015,7 @@
   setMap('stadt');
 
   return {
-    RARITY, FINISHES, rollSkin, skinInfo, TEAMS, ARROW_G,
+    RARITY, FINISHES, rollSkin, skinInfo, TEAMS, ARROW_G, STREAKS, STREAK_BY, streakMult, KS,
     ZTYPES, TURRETS, ZSHOP,
     WEAPONS, LADDER, PRIMARY, SECONDARY, CLASS_NAME, ATT, ATT_SLOTS, ATT_SLOT_NAME, NADES, PLAYER, MODES, MAPS, MAT, MAP,
     compat, stats, sanitizeLoadout, randomLoadout, slotWeapon, setMap, groundAt,

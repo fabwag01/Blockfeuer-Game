@@ -63,6 +63,23 @@
   #feed div.me { border-left-color: var(--acc); background: rgba(60, 30, 0, .7); }
   #feed .w { color: var(--acc2); margin: 0 7px; font-size: 12px; text-transform: uppercase; letter-spacing: .06em; }
   #feed .hs { color: var(--red); margin-right: 5px; font-weight: 700; }
+  #feed div.sys { color: #ffd36b; border-left-color: #ffd36b; font-size: 13px; }
+  /* Killserien-Leiste und Raketen-Ansicht */
+  #ksbox { left: 50%; bottom: 16px; transform: translateX(-50%); display: none; gap: 6px; align-items: center; font-size: 12px; }
+  #ksbox span { background: rgba(0, 0, 0, .55); padding: 4px 8px; border-radius: 3px; color: var(--dim); white-space: nowrap; }
+  #ksbox .kscount { color: #fff; font-weight: 700; }
+  #ksbox .kschip b { color: #fff; margin-right: 3px; }
+  #ksbox .kschip.got { color: #bbb; }
+  #ksbox .kschip.have { color: #111; background: #ffd36b; }
+  #ksbox .kschip.have b { color: #111; }
+  #ksbox .ksuse { color: #ffd36b; font-weight: 700; animation: kspulse 1s infinite alternate; }
+  @keyframes kspulse { from { opacity: .65; } to { opacity: 1; } }
+  #kmview { inset: 0; display: none; background: radial-gradient(circle at 50% 50%, rgba(120, 255, 160, .05) 0, rgba(0, 20, 0, .15) 45%, rgba(0, 0, 0, .75) 100%); }
+  #kmview i { position: absolute; left: 50%; top: 50%; width: 90px; height: 90px; margin: -45px 0 0 -45px; border: 2px solid rgba(160, 255, 170, .8); }
+  #kmview i:before, #kmview i:after { content: ""; position: absolute; background: rgba(160, 255, 170, .8); }
+  #kmview i:before { left: 50%; top: -30px; bottom: -30px; width: 1px; }
+  #kmview i:after { top: 50%; left: -30px; right: -30px; height: 1px; }
+  #kmtxt { position: absolute; left: 0; right: 0; bottom: 70px; text-align: center; color: #b8ffc0; font-weight: 700; letter-spacing: .08em; font-size: 15px; }
   @keyframes fin { from { opacity: 0; transform: translateX(20px); } }
 
   #bl { left: 22px; bottom: 20px; }
@@ -252,6 +269,8 @@
   <div id="rangehud"><span>Zeit <b id="rgtime">45</b></span><span>Punkte <b id="rgscore">0</b></span><span>Treffer <b id="rghits">0/0</b></span><span>Rekord <b id="rgbest">0</b></span></div>
   <div class="hud" id="cpbar"><b id="cpa" class="ta">0</b><div class="cpmid"><div class="cptrack"><i id="cpfill"></i></div><span id="cpst">Punkt neutral</span></div><b id="cpb" class="tb">0</b></div>
   <div class="hud" id="feed"></div>
+  <div class="hud" id="ksbox"></div>
+  <div class="hud" id="kmview"><i></i><div id="kmtxt"></div></div>
   <div class="hud" id="center"><div id="msg"></div><div id="sub"></div></div>
   <div class="hud" id="reload">NACHLADEN …</div>
   <div class="hud" id="chatlog"></div>
@@ -307,6 +326,7 @@
           <span><kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd> <kbd>Q</kbd></span><span>Primär · Sekundär · Messer · letzte</span>
           <span><kbd>4</kbd> <kbd>5</kbd> <kbd>6</kbd></span><span>HE-, Blend-, Rauchgranate</span>
           <span><kbd>V</kbd></span><span>Schneller Messerangriff (ohne Waffenwechsel)</span>
+          <span><kbd>F</kbd></span><span>Killserien-Belohnung einsetzen</span>
           <span><kbd>7</kbd></span><span>Emote „6 7“</span>
           <span><kbd>Tab</kbd></span><span>Scoreboard</span>
           <span><kbd>Enter</kbd></span><span>Chat</span>
