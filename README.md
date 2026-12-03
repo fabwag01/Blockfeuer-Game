@@ -126,6 +126,17 @@ Wer im **Deathmatch** oder bei **Punkt erobern** mehrere Gegner hintereinander a
 - **Gun Game:** keine Killserien. **Zombies:** dieselben Belohnungen nach 25/50/75/100 Zombies ohne eigenen Tod.
 - **Bots** verdienen auch Serien und setzen ihre Belohnungen nach ein paar Sekunden automatisch ein.
 
+## Touch-Steuerung (iPad / Tablet)
+
+Im Hauptmenü wählst du unter **Steuerung** zwischen „Maus & Tastatur“ und „Touch (iPad / Tablet)“. Auf Geräten ohne Maus ist Touch schon vorausgewählt; die Wahl wird gespeichert und lässt sich im Pausenmenü ändern.
+
+- **Linke Bildschirmhälfte:** Daumen auflegen, dort erscheint ein Stick. Wenig auslenken = langsam gehen, ganz nach vorne = sprinten. Im Quad: vor/zurück = Gas/Bremse, seitlich = lenken.
+- **Rechte Bildschirmhälfte:** wischen zum Umschauen (Empfindlichkeit im Pausenmenü unter „Wisch-Empfindlichkeit“).
+- **Knöpfe rechts:** Feuer (beim Halten weiter wischen zum Zielen), Zielen (an/aus), Sprung, Ducken (an/aus, im Sprint = Rutschen), Laden, Waffe wechseln, Granate, Werkzeug, Messer. Links am Stick gibt es einen zweiten Feuerknopf.
+- **Kontext:** Der Knopf **E** erscheint bei Quads (einsteigen, aussteigen) und am Schießstand, **Platz** im Quad, der **★-Knopf** für eine Killserien-Belohnung.
+- **Oben links:** ☰ Pause/Einstellungen/Loadout, Scoreboard, Chat, Emote „6 7“ und im Zombie-Modus bzw. am Schießstand der Shop/Loadout-Knopf.
+- Tipp: In Safari über „Teilen → Zum Home-Bildschirm“ hinzufügen, dann startet Blockfeuer im Vollbild ohne Adressleiste.
+
 ## Werkzeug-Slot
 
 Neben Primär- und Sekundärwaffe wählst du im Loadout ein **Werkzeug** (nicht im Gun Game). Taste **T** nimmt es in die Hand, Linksklick legt es vor dir ab bzw. feuert. Ein **Munitionspaket** füllt auch Raketen nach.

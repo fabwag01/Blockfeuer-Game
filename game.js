@@ -1210,7 +1210,8 @@ function enterSeat(v, s, t) {
   if (kind === 'ride' && me.slot > 2) me.slot = curKey(0) ? 0 : 1;
   me.mgHeat = 0; me.mgOver = false;
   Snd.door();
-  announce(kind === 'drive' ? 'Fahrer' : kind === 'gun' ? 'MG-Schütze' : 'Beifahrer', kind === 'drive' ? 'W/S Gas/Bremse · A/D lenken · Leertaste Handbremse · X Platz wechseln · E aussteigen' : kind === 'gun' ? 'Maus zielt · Linksklick feuert · X Platz wechseln · E aussteigen' : 'Du kannst mit deiner Waffe schießen · X Platz wechseln · E aussteigen', 2.4);
+  if (TOUCH.on) announce(kind === 'drive' ? 'Fahrer' : kind === 'gun' ? 'MG-Schütze' : 'Beifahrer', kind === 'drive' ? 'Stick: Gas und Lenken · Bremse-Knopf · Platz wechseln' : kind === 'gun' ? 'Wischen zielt · Feuer-Knopf schießt' : 'Du kannst mit deiner Waffe schießen', 2.4);
+  else announce(kind === 'drive' ? 'Fahrer' : kind === 'gun' ? 'MG-Schütze' : 'Beifahrer', kind === 'drive' ? 'W/S Gas/Bremse · A/D lenken · Leertaste Handbremse · X Platz wechseln · E aussteigen' : kind === 'gun' ? 'Maus zielt · Linksklick feuert · X Platz wechseln · E aussteigen' : 'Du kannst mit deiner Waffe schießen · X Platz wechseln · E aussteigen', 2.4);
 }
 function exitSeat(t, fromServer) {
   const v = me.veh && VH.get(me.veh.id); const kind = v ? seatKind(v, me.veh.s) : '';
@@ -1245,8 +1246,9 @@ function vehGround(v, lx, lz) {
 }
 function vehDrive(v, t, dt) {
   const T = vT(v), down = c => !chatOpen && locked && keys.has(c);
-  const fwd = down('KeyW') || down('ArrowUp'), back = down('KeyS') || down('ArrowDown'), hb = down('Space');
-  const steer = ((down('KeyA') || down('ArrowLeft')) ? 1 : 0) - ((down('KeyD') || down('ArrowRight')) ? 1 : 0);
+  const ts = TOUCH.on && !chatOpen && locked && Math.hypot(TOUCH.mx, TOUCH.my) > 0.2; // Touch-Stick: vor/zurück = Gas/Bremse, seitlich = lenken
+  const fwd = down('KeyW') || down('ArrowUp') || (ts && TOUCH.my < -0.35), back = down('KeyS') || down('ArrowDown') || (ts && TOUCH.my > 0.35), hb = down('Space');
+  const steer = ts && Math.abs(TOUCH.mx) > 0.15 ? clamp(-TOUCH.mx * 1.25, -1, 1) : ((down('KeyA') || down('ArrowLeft')) ? 1 : 0) - ((down('KeyD') || down('ArrowRight')) ? 1 : 0);
   if (!v.air) {
     if (fwd) v.spd += (v.spd < -0.5 ? T.acc * 2.2 : T.acc) * dt;
     else if (back) v.spd -= (v.spd > 0.5 ? T.acc * 2.2 : T.acc * 0.7) * dt;
@@ -1523,7 +1525,8 @@ function vehHud(t) {
     const hp = clamp(v.hp, 0, 100); if (hc.vhp !== hp) { hc.vhp = hp; const b = $('vhhp'); b.style.width = hp + '%'; b.style.background = hp > 50 ? '#7cd67c' : hp > 25 ? '#e6b84a' : '#e5533d'; }
     setDisp('vhheat', kind === 'gun' ? 'block' : 'none');
     if (kind === 'gun') { const h = Math.round(clamp(me.mgHeat || 0, 0, 1) * 100); if (hc.vheat !== h + (me.mgOver ? 'o' : '')) { hc.vheat = h + (me.mgOver ? 'o' : ''); const b = $('vhheatbar'); b.style.width = h + '%'; b.style.background = me.mgOver ? '#e5533d' : '#f0a640'; } }
-    setTxt('vhkeys', (kind === 'drive' ? 'W/S Gas · A/D lenken · Leertaste Handbremse' : kind === 'gun' ? (me.mgOver ? 'ÜBERHITZT – kurz warten · ' : '') + 'Linksklick feuern' : 'Eigene Waffe') + (v.seat[1 - me.veh.s] ? '' : ' · X ' + (seatKind(v, 1 - me.veh.s) === 'gun' ? 'ans MG' : seatKind(v, 1 - me.veh.s) === 'drive' ? 'ans Steuer' : 'nach hinten')) + ' · E aussteigen');
+    if (TOUCH.on) setTxt('vhkeys', kind === 'drive' ? 'Stick: Gas und Lenken · Bremse · Platz · Aussteigen' : kind === 'gun' ? (me.mgOver ? 'ÜBERHITZT – kurz warten · ' : '') + 'Wischen zielt · Feuer · Platz · Aussteigen' : 'Eigene Waffe · Platz · Aussteigen');
+    else setTxt('vhkeys', (kind === 'drive' ? 'W/S Gas · A/D lenken · Leertaste Handbremse' : kind === 'gun' ? (me.mgOver ? 'ÜBERHITZT – kurz warten · ' : '') + 'Linksklick feuern' : 'Eigene Waffe') + (v.seat[1 - me.veh.s] ? '' : ' · X ' + (seatKind(v, 1 - me.veh.s) === 'gun' ? 'ans MG' : seatKind(v, 1 - me.veh.s) === 'drive' ? 'ans Steuer' : 'nach hinten')) + ' · E aussteigen');
   }
   // Hinweis zum Einsteigen
   let pr = '';
@@ -2429,11 +2432,12 @@ function moveMe(t, dt) {
   let sp = PLAYER.RUN * (w ? w.speed : 1) * (me.jugg ? S.KS.jugSpeed : 1);
   // Shift = Sprint (nur vorwärts, nicht beim Zielen/Schießen/Ducken), X = leise gehen, Strg/C = ducken (aus dem Sprint: rutschen)
   const walking = down('KeyX');
-  const fwd = down('KeyW') || down('ArrowUp');
+  const tm = TOUCH.on && !typing ? Math.hypot(TOUCH.mx, TOUCH.my) : 0, tOn = tm > 0.18; // Touch-Stick
+  const fwd = down('KeyW') || down('ArrowUp') || (tOn && -TOUCH.my > 0.6 * tm);
   const crouchKey = down('ControlLeft') || down('ControlRight') || down('KeyC');
   if (crouchKey && !me.crouchHeld) me.slideReq = t; // Tastendruck merken (auch kurz vor der Landung)
   me.crouchHeld = crouchKey;
-  me.sprint = (down('ShiftLeft') || down('ShiftRight')) && fwd && !walking && !me.crouch && !me.adsWant && !mouseDown && me.alive && !me.slide;
+  me.sprint = (down('ShiftLeft') || down('ShiftRight') || (tm > 0.93 && -TOUCH.my > 0.85)) && fwd && !walking && !me.crouch && !me.adsWant && !mouseDown && me.alive && !me.slide;
   me.sprintT = clamp(me.sprintT + (me.sprint ? 6 : -7) * dt, 0, 1);
   if (walking) sp *= 0.52;
   if (me.sprint) sp *= 1.32;
@@ -2445,6 +2449,7 @@ function moveMe(t, dt) {
   if (down('KeyS') || down('ArrowDown')) { wx += sy; wz += cy; }
   if (down('KeyD') || down('ArrowRight')) { wx += cy; wz -= sy; }
   if (down('KeyA') || down('ArrowLeft')) { wx -= cy; wz += sy; }
+  if (tOn) { const f = -TOUCH.my, r = TOUCH.mx; wx = -sy * f + cy * r; wz = -cy * f - sy * r; sp *= clamp((tm - 0.18) / 0.62, 0.35, 1); } // analog: wenig auslenken = langsam
   const wl = Math.hypot(wx, wz); if (wl > 0) { wx /= wl; wz /= wl; }
   if (me.emote && (wl > 0 || down('Space') || crouchKey)) endEmote();
   let jumped = false;
@@ -2495,11 +2500,12 @@ function moveMe(t, dt) {
 // ================================================================ Eingabe
 function setLocked(v) {
   locked = v;
-  if (!v) { keys.clear(); mouseDown = false; showSB = false; closeChat(); }
-  updateScreens();
+  if (!v) { keys.clear(); mouseDown = false; showSB = false; closeChat(); touchReset(); }
+  updateScreens(); touchVis();
 }
 function lockMouse() {
   if (!joined || LO.open || gameState === 'lobby') return;
+  if (TOUCH.on) { softLock = false; setLocked(true); return; }
   let req = null;
   try { req = canvas.requestPointerLock(); } catch (e) { req = null; }
   if (req && req.catch) req.catch(() => enterSoft());
@@ -2508,18 +2514,133 @@ function lockMouse() {
 // Ersatz, falls der Browser die Maus nicht einfangen darf: Sicht folgt der Maus, am Bildrand dreht sie weiter
 function enterSoft() { if (locked || LO.open || !joined) return; softLock = true; setLocked(true); }
 function releaseMouse() { softLock = false; if (document.pointerLockElement === canvas && document.exitPointerLock) document.exitPointerLock(); setLocked(false); }
+// ================================================================ Touch-Steuerung (iPad / Tablet)
+// Linke Bildschirmhälfte: frei platzierbarer Stick (analog), rechte Hälfte: Wischen zum Umschauen.
+// Knöpfe lösen dieselben Aktionen aus wie die Tasten (synthetische keydown/keyup), Feuer setzt mouseDown.
+const TOUCH = { on: false, mx: 0, my: 0, ids: new Map(), stick: null };
+function detectTouch() { try { return (navigator.maxTouchPoints || 0) > 1 && matchMedia('(pointer: coarse)').matches; } catch (e) { return false; } }
+function setCtl(v, save) {
+  TOUCH.on = v === 'touch';
+  document.body.classList.toggle('touch', TOUCH.on);
+  $('ctlmouse').classList.toggle('on', !TOUCH.on); $('ctltouch').classList.toggle('on', TOUCH.on);
+  $('ctlsel').value = TOUCH.on ? 'touch' : 'mouse';
+  $('senslbl').textContent = TOUCH.on ? 'Wisch-Empfindlichkeit' : 'Maus-Empfindlichkeit';
+  if (save) store.set('ctl', TOUCH.on ? 'touch' : 'mouse');
+  if (TOUCH.on && softLock) softLock = false;
+  touchVis();
+}
+function touchVis() {
+  const on = TOUCH.on && joined && locked && !LO.open && !PK.open && !SHOP.open && gameState !== 'lobby';
+  $('touch').classList.toggle('on', on);
+  document.body.classList.toggle('ingame', TOUCH.on && joined);
+  if (!on) touchReset();
+}
+function touchReset() {
+  for (const [, o] of TOUCH.ids) if (o.el) o.el.classList.remove('dn');
+  TOUCH.ids.clear(); TOUCH.mx = 0; TOUCH.my = 0; TOUCH.stick = null;
+  $('t_stick').classList.remove('on'); $('t_knob').style.transform = '';
+  if (TOUCH.on) { mouseDown = false; keys.delete('Space'); }
+}
+function vKey(code, down) {
+  window.dispatchEvent(new KeyboardEvent(down ? 'keydown' : 'keyup', { code, key: code, bubbles: true }));
+}
+function touchAct(act, down, t) {
+  if (act === 'fire') {
+    if (down) { if (me.missile) { if (!me.missile.boost) { me.missile.boost = true; Snd.missile(); } } else { mouseDown = true; mouseEdge = true; } }
+    else if (![...TOUCH.ids.values()].some(o => o.act === 'fire')) mouseDown = false;
+  } else if (act === 'jump') { if (down) keys.add('Space'); else keys.delete('Space'); }
+  else if (down && act === 'ads') me.adsWant = !me.adsWant;
+  else if (down && act === 'crouch') { if (keys.has('KeyC')) keys.delete('KeyC'); else keys.add('KeyC'); }
+  else if (down && act === 'swap') cycleSlot(1, true);
+  else if (act === 'sb') { showSB = down; if (down) renderSB(); }
+  else if (down && act === 'pause') releaseMouse();
+  else if (down && act === 'chat') openChat();
+  else if (act.startsWith('key:')) vKey(act.slice(4), down);
+}
+const touchEl = $('touch');
+touchEl.addEventListener('touchstart', e => {
+  e.preventDefault(); Snd.init();
+  const t = now();
+  for (const tc of e.changedTouches) {
+    const b = tc.target.closest && tc.target.closest('[data-act]');
+    if (b && !b.classList.contains('hid')) {
+      const act = b.dataset.act; b.classList.add('dn');
+      TOUCH.ids.set(tc.identifier, { act, el: b, x: tc.clientX, y: tc.clientY, look: act === 'fire' });
+      touchAct(act, true, t);
+    } else if (tc.clientX < innerWidth * 0.42 && tc.clientY > innerHeight * 0.22 && !TOUCH.stick) {
+      TOUCH.stick = tc.identifier;
+      TOUCH.ids.set(tc.identifier, { act: 'stick', x0: tc.clientX, y0: tc.clientY });
+      const st = $('t_stick'); st.style.left = tc.clientX + 'px'; st.style.top = tc.clientY + 'px'; st.classList.add('on');
+    } else TOUCH.ids.set(tc.identifier, { act: 'look', x: tc.clientX, y: tc.clientY, look: true });
+  }
+}, { passive: false });
+touchEl.addEventListener('touchmove', e => {
+  e.preventDefault();
+  for (const tc of e.changedTouches) {
+    const o = TOUCH.ids.get(tc.identifier); if (!o) continue;
+    if (o.act === 'stick') {
+      const R = 58; let dx = (tc.clientX - o.x0) / R, dy = (tc.clientY - o.y0) / R; const l = Math.hypot(dx, dy); if (l > 1) { dx /= l; dy /= l; }
+      TOUCH.mx = dx; TOUCH.my = dy; $('t_knob').style.transform = 'translate(' + (dx * R) + 'px,' + (dy * R) + 'px)';
+    } else if (o.look && locked && joined) {
+      const dx = tc.clientX - o.x, dy = tc.clientY - o.y; o.x = tc.clientX; o.y = tc.clientY;
+      const k = 2.1 * (me.ads > 0.5 ? 0.75 : 1); // Finger bewegt sich weniger als eine Maus: stärker übersetzen, beim Zielen etwas feiner
+      applyLook(dx * k, dy * k);
+    }
+  }
+}, { passive: false });
+function touchEnd(e) {
+  e.preventDefault();
+  const t = now();
+  for (const tc of e.changedTouches) {
+    const o = TOUCH.ids.get(tc.identifier); if (!o) continue;
+    TOUCH.ids.delete(tc.identifier);
+    if (o.act === 'stick') { TOUCH.stick = null; TOUCH.mx = 0; TOUCH.my = 0; $('t_knob').style.transform = ''; const st = $('t_stick'); st.classList.remove('on'); st.style.left = ''; st.style.top = ''; }
+    else if (o.act !== 'look') { o.el.classList.remove('dn'); touchAct(o.act, false, t); }
+  }
+}
+touchEl.addEventListener('touchend', touchEnd, { passive: false });
+touchEl.addEventListener('touchcancel', touchEnd, { passive: false });
+document.addEventListener('gesturestart', e => e.preventDefault());
+document.addEventListener('dblclick', e => e.preventDefault());
+// Knöpfe passend zur Lage: Fahrzeug, Werkzeug, Killserie, Schießstand/Shop
+function touchHud() {
+  if (!TOUCH.on || !$('touch').classList.contains('on')) return;
+  const vk = mySeat(), inV = !!vk, w = curKey() ? WEAPONS[curKey()] : null;
+  const prompt = $('vprompt').style.display === 'block' ? $('vprompt').textContent : '';
+  const useTxt = inV ? 'Aussteigen' : prompt && !/besetzt/.test(prompt) ? prompt.replace(/^E – /, '') : mode === 'range' ? 'Challenge' : '';
+  const ksTxt = me.ks && me.ks.length && !me.missile && gameState === 'play' ? S.STREAK_BY[me.ks[me.ks.length - 1]].name : '';
+  const key = [vk, useTxt, ksTxt, toolCan(), me.nades.he + me.nades.flash + me.nades.smoke, keys.has('KeyC'), me.adsWant, mode, !!w && w.melee].join('|');
+  if (hc.touch === key) return; hc.touch = key;
+  const set = (id, show, cls) => { const el = $(id); el.classList.toggle('hid', !show); if (cls !== undefined) el.classList.toggle('act', !!cls); };
+  const foot = !inV, ride = vk === 'ride', gun = vk === 'gun';
+  set('t_use', !!useTxt); $('t_usetxt').textContent = useTxt; $('t_use').classList.toggle('inv', inV);
+  set('t_ks', !!ksTxt); $('t_kstxt').textContent = ksTxt;
+  set('t_seat', inV);
+  set('t_fire', foot || ride || gun); set('t_fire2', foot || ride || gun);
+  set('t_ads', foot || ride, me.adsWant); set('t_reload', foot || ride); set('t_swap', foot || ride);
+  set('t_crouch', foot, keys.has('KeyC')); set('t_jump', foot || vk === 'drive');
+  $('t_jump').lastChild.textContent = vk === 'drive' ? 'Bremse' : 'Sprung';
+  set('t_nade', foot || ride); $('t_nade').classList.toggle('off', me.nades.he + me.nades.flash + me.nades.smoke <= 0);
+  set('t_tool', (foot || ride) && !!toolKey()); $('t_tool').classList.toggle('off', !toolCan());
+  set('t_knife', foot); set('t_emote', foot);
+  set('t_shop', mode === 'zombies' || mode === 'range');
+}
 document.addEventListener('pointerlockchange', () => {
   if (document.pointerLockElement === canvas) { softLock = false; setLocked(true); }
   else if (!softLock) setLocked(false);
 });
+// Umschauen: Maus (movementX/Y) und Wischen auf dem Touchscreen landen hier
+function applyLook(dx, dy) {
+  if (me.missile) { const M = me.missile, k2 = 0.0015 * SET.sens; M.yaw -= dx * k2; M.pitch = clamp(M.pitch - dy * k2, -1.52, -0.18); return; }
+  const k = 0.0022 * SET.sens * (curFov / SET.fov);
+  if (mySeat() === 'drive') { me.vcam -= dx * k; me.vcamT = now(); me.pitch = clamp(me.pitch - dy * k, -0.9, 0.55); while (me.vcam > Math.PI) me.vcam -= 2 * Math.PI; while (me.vcam < -Math.PI) me.vcam += 2 * Math.PI; return; }
+  me.yaw -= dx * k; me.pitch = clamp(me.pitch - dy * k, -1.55, 1.55);
+  me.swayX = clamp(me.swayX - dx * 0.00018, -0.03, 0.03); me.swayY = clamp(me.swayY + dy * 0.00018, -0.03, 0.03);
+}
 document.addEventListener('mousemove', e => {
   mouseX = e.clientX / Math.max(1, innerWidth);
-  if (!locked || !joined) return;
-  if (me.missile) { const M = me.missile, k2 = 0.0015 * SET.sens; M.yaw -= e.movementX * k2; M.pitch = clamp(M.pitch - e.movementY * k2, -1.52, -0.18); return; }
-  const k = 0.0022 * SET.sens * (curFov / SET.fov);
-  if (mySeat() === 'drive') { me.vcam -= e.movementX * k; me.vcamT = now(); me.pitch = clamp(me.pitch - e.movementY * k, -0.9, 0.55); while (me.vcam > Math.PI) me.vcam -= 2 * Math.PI; while (me.vcam < -Math.PI) me.vcam += 2 * Math.PI; return; }
-  me.yaw -= e.movementX * k; me.pitch = clamp(me.pitch - e.movementY * k, -1.55, 1.55);
-  me.swayX = clamp(me.swayX - e.movementX * 0.00018, -0.03, 0.03); me.swayY = clamp(me.swayY + e.movementY * 0.00018, -0.03, 0.03);
+  if (!locked || !joined || TOUCH.on) return;
+  applyLook(e.movementX, e.movementY);
 });
 canvas.addEventListener('mousedown', e => {
   if (!joined || LO.open) return;
@@ -2530,12 +2651,14 @@ canvas.addEventListener('mousedown', e => {
 });
 window.addEventListener('mouseup', e => { if (e.button === 0) mouseDown = false; if (e.button === 2 && SET.adsHold) me.adsWant = false; });
 window.addEventListener('contextmenu', e => e.preventDefault());
-window.addEventListener('wheel', e => {
+function cycleSlot(dir, onlyGuns) {
   if (!locked || !me.alive) return;
   if (me.veh && mySeat() !== 'ride') return;
-  const order = [0, 1, 2, 3, 4, 5, 6].filter(s => s === 6 ? toolCan() && !me.veh : s >= 3 ? me.nades[NADE_KEYS[s - 3]] > 0 : !!curKey(s) && !(s === 2 && curKey(0) === 'knife'));
-  const i = Math.max(0, order.indexOf(me.slot)); setSlot(order[(i + (e.deltaY > 0 ? 1 : order.length - 1)) % order.length], now());
-}, { passive: true });
+  const order = [0, 1, 2, 3, 4, 5, 6].filter(s => onlyGuns && s >= 3 ? false : s === 6 ? toolCan() && !me.veh : s >= 3 ? me.nades[NADE_KEYS[s - 3]] > 0 : !!curKey(s) && !(s === 2 && curKey(0) === 'knife'));
+  if (!order.length) return;
+  const i = Math.max(0, order.indexOf(me.slot)); setSlot(order[(i + (dir > 0 ? 1 : order.length - 1)) % order.length], now());
+}
+window.addEventListener('wheel', e => cycleSlot(e.deltaY > 0 ? 1 : -1), { passive: true });
 window.addEventListener('keydown', e => {
   if (e.target === $('chatin') || e.target === $('name')) return;
   if (!joined) return;
@@ -2595,7 +2718,7 @@ function openChat() { chatOpen = true; keys.clear(); mouseDown = false; const c 
 function closeChat() { chatOpen = false; const c = $('chatin'); c.style.display = 'none'; c.blur(); }
 $('chatin').addEventListener('keydown', e => {
   e.stopPropagation();
-  if (e.code === 'Enter' || e.code === 'NumpadEnter') { const v = $('chatin').value.trim(); if (v) send({ t: 'chat', m: v }); closeChat(); }
+  if (e.code === 'Enter' || e.code === 'NumpadEnter' || e.key === 'Enter') { const v = $('chatin').value.trim(); if (v) send({ t: 'chat', m: v }); closeChat(); }
   else if (e.code === 'Escape') closeChat();
 });
 function mk(tag, cls, txt, parent) { const e = document.createElement(tag); if (cls) e.className = cls; if (txt) e.textContent = txt; if (parent) parent.appendChild(e); return e; }
@@ -2617,6 +2740,7 @@ function updateScreens() {
   else if (joined && !LO.open) $('hud').style.display = 'block';
   const p = joined && !lob && gameState !== 'lobby' && !locked && !LO.open && !PK.open && !SHOP.open;
   $('pause').classList.toggle('on', p); if (p) refreshPause();
+  touchVis();
 }
 function showMenu(err) { $('lobby').classList.remove('on'); $('hud').style.display = 'none'; $('pause').classList.remove('on'); $('menu').classList.add('on'); $('err').textContent = err || ''; if (document.exitPointerLock) document.exitPointerLock(); }
 function startGame(how) {
@@ -2644,6 +2768,9 @@ $('online2').addEventListener('click', () => {
 });
 Promise.race([Net.detect(), new Promise(r => setTimeout(() => r(false), 2500))]).then(srv => setupMenu(srv ? 'server' : 'p2p'));
 $('resume').addEventListener('click', () => { Snd.init(); lockMouse(); });
+$('ctlmouse').addEventListener('click', () => setCtl('mouse', true));
+$('ctltouch').addEventListener('click', () => setCtl('touch', true));
+$('ctlsel').addEventListener('change', () => setCtl($('ctlsel').value, true));
 $('editlo').addEventListener('click', () => openLoadout('edit'));
 function copyLink(btn) {
   const l = Net.inviteLink() || location.origin + '/';
@@ -3184,7 +3311,7 @@ function hud(t, dt) {
   setDisp('reload', me.reload && me.alive && me.reload.kind !== 'arrow' ? 'block' : 'none');
   // Fadenkreuz / Absehen
   const showCross = me.alive && gameState === 'play' && !(w && w.cls === 'sniper') && !me.emote && !me.missile && mySeat() !== 'drive';
-  vehHud(t);
+  vehHud(t); touchHud();
   ksHud();
   setDisp('kmview', me.missile ? 'block' : 'none');
   if (me.missile) setTxt('kmtxt', 'GELENKTE RAKETE · Maus lenkt · Klick = Turbo' + (me.missile.boost ? ' (AKTIV)' : '') + ' · ' + Math.max(0, Math.ceil(S.KS.mTime - (now() - me.missile.t0))) + ' s');
@@ -3879,6 +4006,8 @@ applyCfg('stadt', 'gungame', 25);
 setupShadow();
 loadModels().then(() => { if (MD.ok) { buildWorld(); setupLight(); } });
 // Testzugriff für die Konsole
+// Steuerung: gespeicherte Wahl, sonst Touch auf Geräten ohne Maus (iPad)
+setCtl(store.get('ctl', '') || (detectTouch() ? 'touch' : 'mouse'), false);
 window.BF = { me, players, VH, GADS, rockets: () => rockets, useVehKey, mySeat, vehCam, arrows: () => arrows, KM, LO, PK, NET, SH, gl, PW, MD, ZM, GUN, verts: () => [solidVerts, allVerts], RG, ZB, rangeRay, eyePos, setT: (k, v) => { me[k] = v; }, state: () => ({ joined, gameState, locked, softLock, myId, mode, mapId }), send, debugLock(v) { setLocked(v); }, startReload, openLoadout, confirmLoadout, stOf, cam, startGame };
 requestAnimationFrame(frame);
 })();

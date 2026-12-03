@@ -2,7 +2,11 @@
 <html lang="de">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Blockfeuer">
 <link rel="icon" href="data:,">
 <title>BLOCKFEUER</title>
 <style>
@@ -172,6 +176,69 @@
   .link { margin-top: 22px; padding: 12px 14px; background: #0c0e11; border: 1px dashed var(--line); font-size: 14px; display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
   .link code { color: var(--acc2); font-size: 15px; user-select: all; -webkit-user-select: all; flex: 1; overflow-wrap: anywhere; }
   #err { color: var(--red); margin-top: 12px; min-height: 20px; font-size: 14px; }
+  /* Steuerungswahl im Hauptmenü */
+  #ctlrow { margin-top: 14px; }
+  .seg { display: inline-flex; border: 1px solid var(--line); }
+  .seg button { border: 0; padding: 10px 16px; background: #14171c; }
+  .seg button.on { background: var(--acc); color: #1b1203; font-weight: 700; }
+  .touchhelp { display: none; }
+  body.touch .touchhelp { display: grid; grid-template-columns: 118px 1fr; }
+  .touchhelp > span:nth-child(odd) { display: flex; flex-wrap: wrap; gap: 3px; align-content: flex-start; }
+  body.touch .keyhelp { display: none; }
+  /* Touch-Steuerung (iPad) */
+  html { touch-action: manipulation; -webkit-text-size-adjust: 100%; }
+  body.touch { -webkit-touch-callout: none; overscroll-behavior: none; }
+  #touch { position: fixed; inset: 0; z-index: 4; display: none; touch-action: none; -webkit-user-select: none; user-select: none; }
+  body.touch #touch.on { display: block; }
+  #touch .tb { position: absolute; width: 60px; height: 60px; border-radius: 50%; background: rgba(15, 18, 22, .38); border: 2px solid rgba(255, 255, 255, .35); color: #fff;
+    display: flex; flex-direction: column; align-items: center; justify-content: center; font-size: 11px; letter-spacing: .05em; text-transform: uppercase; text-shadow: 0 1px 2px #000; }
+  #touch .tb b { font-size: 20px; line-height: 1; margin-bottom: 2px; }
+  #touch .tb.dn { background: rgba(255, 154, 31, .55); border-color: var(--acc2); }
+  #touch .tb.act { border-color: var(--acc2); box-shadow: 0 0 0 2px rgba(255, 210, 74, .45); }
+  #touch .tb.off { opacity: .3; }
+  #touch .tb.hid { display: none; }
+  #touch .sq { border-radius: 10px; width: 46px; height: 40px; }
+  #t_fire { right: 112px; bottom: 96px; width: 96px !important; height: 96px !important; background: rgba(200, 40, 30, .4) !important; }
+  #t_fire.dn { background: rgba(255, 60, 40, .7) !important; }
+  #t_fire2 { left: 30px; bottom: 300px; width: 64px !important; height: 64px !important; background: rgba(200, 40, 30, .32) !important; }
+  #t_jump { right: 24px; bottom: 34px; width: 72px !important; height: 72px !important; }
+  #t_crouch { right: 24px; bottom: 122px; }
+  #t_ads { right: 224px; bottom: 40px; width: 64px !important; height: 64px !important; }
+  #t_reload { right: 228px; bottom: 130px; }
+  #t_swap { right: 128px; bottom: 22px; }
+  #t_nade { right: 24px; bottom: 196px; }
+  #t_tool { right: 24px; bottom: 270px; }
+  #t_knife { right: 150px; bottom: 208px; }
+  #t_seat { right: 224px; bottom: 208px; }
+  #t_use { left: 50%; top: 66%; transform: translateX(-50%); width: auto !important; height: 46px !important; border-radius: 23px !important; padding: 0 22px; flex-direction: row; gap: 8px; font-size: 14px; }
+  #t_use b { margin: 0; font-size: 16px; }
+  #t_use.inv { left: auto; top: auto; right: 24px; bottom: 196px; transform: none; }
+  #t_ks { left: 50%; bottom: 56px; transform: translateX(-50%); width: auto !important; height: 42px !important; border-radius: 21px !important; padding: 0 18px; flex-direction: row; gap: 8px; font-size: 13px; background: rgba(255, 211, 107, .35) !important; border-color: #ffd36b !important; }
+  #t_ks b { margin: 0; font-size: 15px; }
+  #t_pause { left: 12px; top: 10px; }
+  #t_sb { left: 66px; top: 10px; }
+  #t_chat { left: 120px; top: 10px; }
+  #t_emote { left: 174px; top: 10px; }
+  #t_shop { left: 228px; top: 10px; }
+  #t_stick { position: absolute; width: 132px; height: 132px; margin: -66px 0 0 -66px; border-radius: 50%; border: 2px solid rgba(255, 255, 255, .3); background: rgba(10, 12, 15, .25); pointer-events: none; left: 130px; top: calc(100% - 150px); opacity: .55; }
+  #t_stick.on { opacity: 1; }
+  #t_knob { position: absolute; left: 50%; top: 50%; width: 58px; height: 58px; margin: -29px 0 0 -29px; border-radius: 50%; background: rgba(255, 255, 255, .35); border: 2px solid rgba(255, 255, 255, .6); }
+  #t_hint { position: absolute; left: 22px; bottom: 18px; font-size: 11px; color: rgba(255, 255, 255, .45); letter-spacing: .06em; pointer-events: none; }
+  /* HUD im Touch-Modus umsortieren, damit die Knöpfe nichts verdecken */
+  body.touch #stats { left: 286px; }
+  body.touch #bl { left: 16px; bottom: auto; top: 64px; }
+  body.touch #hpnum { font-size: 34px; }
+  body.touch #hpbar { width: 150px; }
+  body.touch #br { right: 16px; bottom: auto; top: 10px; }
+  body.touch #ammo { font-size: 34px; }
+  body.touch #feed { top: auto; bottom: 330px; right: 16px; }
+  body.touch #vhud { right: 16px; bottom: auto; top: 140px; }
+  body.touch #chatlog { left: 16px; bottom: auto; top: 150px; width: 300px; }
+  body.touch #chatin { left: 16px; bottom: auto; top: 110px; width: 320px; }
+  body.touch #ksbox { bottom: 10px; }
+  body.touch canvas#c { cursor: default; }
+  #rotate { position: fixed; inset: 0; z-index: 60; display: none; align-items: center; justify-content: center; text-align: center; background: rgba(8, 9, 11, .94); font-size: 20px; letter-spacing: .06em; padding: 30px; }
+  @media (orientation: portrait) { body.touch.ingame #rotate { display: flex; } }
   #p2p .row { margin-top: 12px; } .joinrow input { flex: 0 0 150px; min-width: 0; text-transform: lowercase; letter-spacing: .12em; }
   .dim { color: var(--dim); font-size: 14px; } #netinfo { margin-top: 10px; min-height: 18px; }
   #loadbar { position: fixed; left: 0; bottom: 0; height: 3px; background: var(--acc); width: 0; transition: width .2s, opacity .6s; z-index: 50; }
@@ -328,12 +395,26 @@
         <button id="joinbtn">Beitreten</button>
       </div>
     </div>
+    <div class="row" id="ctlrow"><span class="dim">Steuerung:</span><span class="seg"><button id="ctlmouse">Maus &amp; Tastatur</button><button id="ctltouch">Touch (iPad / Tablet)</button></span></div>
     <div id="netinfo" class="dim"></div>
     <div id="err"></div>
     <div class="grid">
       <div>
         <h3>Steuerung</h3>
-        <div class="keys">
+        <div class="keys touchhelp">
+          <span><kbd>Links</kbd></span><span>Daumen auf die linke Hälfte: Stick zum Laufen (ganz nach vorne = Sprinten)</span>
+          <span><kbd>Rechts</kbd></span><span>Über die rechte Hälfte wischen: Umschauen</span>
+          <span><kbd>Feuer</kbd></span><span>Großer roter Knopf (beim Halten kannst du weiter zielen), kleiner Feuerknopf links oben am Stick</span>
+          <span><kbd>Zielen</kbd></span><span>Visier an/aus</span>
+          <span><kbd>Sprung</kbd> <kbd>Ducken</kbd></span><span>Ducken schaltet um; im Sprint ducken = Rutschen</span>
+          <span><kbd>Laden</kbd> <kbd>Waffe</kbd></span><span>Nachladen · nächste Waffe</span>
+          <span><kbd>Granate</kbd> <kbd>Werkz.</kbd> <kbd>Messer</kbd></span><span>Granate, Werkzeug-Slot, schneller Messerangriff</span>
+          <span><kbd>E</kbd></span><span>Erscheint bei Quads und am Schießstand: einsteigen / aussteigen</span>
+          <span><kbd>Platz</kbd></span><span>Im Quad: Platz wechseln. Fahren mit dem Stick, Sprung-Knopf = Handbremse</span>
+          <span><kbd>☰</kbd></span><span>Pause, Einstellungen, Loadout. Daneben Scoreboard, Chat, Emote</span>
+          <span><kbd>Tipp</kbd></span><span>In Safari „Zum Home-Bildschirm“ hinzufügen – dann läuft das Spiel im Vollbild</span>
+        </div>
+        <div class="keys keyhelp">
           <span><kbd>W</kbd> <kbd>A</kbd> <kbd>S</kbd> <kbd>D</kbd></span><span>Laufen</span>
           <span><kbd>Maus</kbd></span><span>Links schießen · Rechts zielen (Visier)</span>
           <span><kbd>Leertaste</kbd></span><span>Springen</span>
@@ -436,10 +517,11 @@
     <div class="row"><button class="go" id="resume">Weiterspielen</button><button id="editlo">Loadout bearbeiten</button><button id="fullbtn">Vollbild</button></div>
     <h3>Einstellungen</h3>
     <div class="set">
-      <span>Maus-Empfindlichkeit</span><input id="sens" type="range" min="0.2" max="3" step="0.05"><span id="sensv" class="mono"></span>
+      <span id="senslbl">Maus-Empfindlichkeit</span><input id="sens" type="range" min="0.2" max="3" step="0.05"><span id="sensv" class="mono"></span>
       <span>Sichtfeld</span><input id="fov" type="range" min="60" max="100" step="1"><span id="fovv" class="mono"></span>
       <span>Lautstärke</span><input id="vol" type="range" min="0" max="1" step="0.05"><span id="volv" class="mono"></span>
       <span>Grafik</span><select id="qual"><option value="hoch">Hoch (Schatten)</option><option value="mittel">Mittel</option><option value="niedrig">Niedrig (schnell)</option></select><span></span>
+      <span>Steuerung</span><select id="ctlsel"><option value="mouse">Maus &amp; Tastatur</option><option value="touch">Touch (iPad / Tablet)</option></select><span></span>
       <span>Zielen (Rechtsklick)</span><select id="adsmode"><option value="halten">Halten</option><option value="umschalten">Umschalten</option></select><span></span>
     </div>
     <div class="row" id="pausegame"><button id="tolobby">Zurück zur Lobby</button><button id="quit">Hauptmenü</button><span id="pausehint" class="dim"></span></div>
@@ -454,6 +536,29 @@
   </div>
 </div>
 
+<div id="rotate">Bitte das iPad quer halten ↻</div>
+<div id="touch">
+  <div id="t_stick"><div id="t_knob"></div></div>
+  <div class="tb" id="t_fire" data-act="fire"><b>●</b>Feuer</div>
+  <div class="tb" id="t_fire2" data-act="fire"><b>●</b></div>
+  <div class="tb" id="t_ads" data-act="ads"><b>◎</b>Zielen</div>
+  <div class="tb" id="t_jump" data-act="jump"><b>▲</b>Sprung</div>
+  <div class="tb" id="t_crouch" data-act="crouch"><b>▼</b>Ducken</div>
+  <div class="tb" id="t_reload" data-act="key:KeyR"><b>↻</b>Laden</div>
+  <div class="tb" id="t_swap" data-act="swap"><b>⇄</b>Waffe</div>
+  <div class="tb" id="t_nade" data-act="key:KeyG"><b>✹</b>Granate</div>
+  <div class="tb" id="t_tool" data-act="key:KeyT"><b>✚</b>Werkzeug</div>
+  <div class="tb" id="t_knife" data-act="key:KeyV"><b>⟋</b>Messer</div>
+  <div class="tb" id="t_seat" data-act="key:KeyX"><b>⇅</b>Platz</div>
+  <div class="tb hid" id="t_use" data-act="key:KeyE"><b>E</b><span id="t_usetxt">Einsteigen</span></div>
+  <div class="tb hid" id="t_ks" data-act="key:KeyF"><b>★</b><span id="t_kstxt"></span></div>
+  <div class="tb sq" id="t_pause" data-act="pause"><b>☰</b></div>
+  <div class="tb sq" id="t_sb" data-act="sb"><b>≡</b></div>
+  <div class="tb sq" id="t_chat" data-act="chat"><b>✉</b></div>
+  <div class="tb sq" id="t_emote" data-act="key:Digit7"><b>67</b></div>
+  <div class="tb sq hid" id="t_shop" data-act="key:KeyB"><b>B</b></div>
+  <div id="t_hint">Links: laufen · Rechts: umschauen</div>
+</div>
 <script src="shared.js"></script>
 <script src="host.js"></script>
 <script src="net.js"></script>
