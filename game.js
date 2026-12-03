@@ -1163,6 +1163,7 @@ function vehInterp(t, dt) {
         const steer = clamp((ang(a.yaw, b.yaw) - a.yaw) * 4, -0.5, 0.5); v.steer = lerp(v.steer, steer, 0.2);
       }
     }
+    if (!v.seat[1] || v.dead) { v.ty = v.yaw; v.tp = 0; } // leeres MG ist starr und dreht mit dem Quad
     v.wph += v.spd * dt / 0.34;
     if (v.dead && v.deadT && t - v.deadT < 12 && Math.random() < dt * 14) parts.push({ p: [v.p[0] + rnd(-0.5, 0.5), v.p[1] + 0.8, v.p[2] + rnd(-0.6, 0.6)], v: [rnd(-0.3, 0.3), rnd(1, 2), rnd(-0.3, 0.3)], life: rnd(1.5, 3), max: 3, s0: 0.4, s1: 1.8, c: [0.12, 0.11, 0.1], a: 0.55, soft: 0.3, g: -0.3 });
     if (v.dead && v.deadT && t - v.deadT < 5 && Math.random() < dt * 10) parts.push({ p: [v.p[0] + rnd(-0.4, 0.4), v.p[1] + 0.7, v.p[2] + rnd(-0.5, 0.5)], v: [0, rnd(0.8, 1.6), 0], life: 0.5, max: 0.5, s0: 0.35, s1: 0.1, c: [1, 0.55, 0.15], a: 0.9, add: true, soft: 0.3, g: 0 });
@@ -1278,13 +1279,18 @@ function vehDrive(v, t, dt) {
   const tp = Math.atan2(gF - gB, 1.5), tr = Math.atan2((fr + br) / 2 - (fl + bl) / 2, 1.1);
   if (v.air) {
     v.vy -= PLAYER.G * dt; v.p[1] += v.vy * dt;
-    v.pitch = lerp(v.pitch, Math.max(-0.5, v.pitch - 0.3 * dt), 0.5);
-    if (v.p[1] <= gc) { if (v.vy < -6) { Snd.crash(v.p); me.shake = Math.max(me.shake, 0.35); } v.p[1] = gc; v.vy = 0; v.air = false; v.spd = vx * fx + vz * fz; }
+    v.pitch = lerp(v.pitch, clamp(Math.atan2(v.vy, Math.max(4, Math.hypot(v.vx, v.vz))) * 0.6, -0.6, 0.5), Math.min(1, dt * 3));
+    v.roll = lerp(v.roll, 0, Math.min(1, dt * 2));
+    if (v.p[1] <= gc) {
+      const hard = v.vy < -9;
+      if (v.vy < -6) { Snd.crash(v.p); me.shake = Math.max(me.shake, clamp(-v.vy / 20, 0.2, 0.6)); }
+      v.p[1] = gc; v.vy = 0; v.air = false; v.spd = (v.vx * fx + v.vz * fz) * (hard ? 0.75 : 0.95);
+    }
   } else {
-    const prevY = v.p[1];
-    if (gc < prevY - 0.35 && Math.abs(v.spd) > 6) { v.air = true; v.vy = Math.max(0, (v.lastY !== undefined ? (prevY - v.lastY) / dt : 0)); v.vx = vx; v.vz = vz; }
-    else v.p[1] = gc;
-    v.lastY = prevY;
+    // Bodenhaftung: Fällt der Boden schneller weg, als das Quad fallen kann (Kuppe, Schanze), hebt es ab
+    const prevY = v.p[1], pred = prevY + v.vy * dt - PLAYER.G * dt * dt;
+    if (Math.abs(v.spd) > 5 && gc < pred - 0.04) { v.air = true; v.vx = vx; v.vz = vz; v.p[1] = pred; }
+    else { v.vy = lerp(v.vy, clamp((gc - prevY) / dt, -8, 9), 0.5); v.p[1] = gc; }
     v.pitch = lerp(v.pitch, tp, Math.min(1, dt * 10)); v.roll = lerp(v.roll, tr, Math.min(1, dt * 10));
   }
   // Fußgänger überfahren

@@ -152,7 +152,8 @@ Auf **Küstenland** stehen Quads: in jedem Lager zwei zivile und ein Militär-Qu
 | Bewaffnung | Beifahrer schießt mit der eigenen Waffe | drehbares MG mit endloser Munition, überhitzt bei Dauerfeuer |
 
 - **Fahrer:** W/S Gas und Bremse (rückwärts), A/D lenken, Leertaste Handbremse. Die Kamera schaut von hinten; mit der Maus schaust du dich um, nach kurzer Zeit schwenkt sie wieder hinter das Quad. Bergauf wird das Quad langsamer, über Kuppen springt es.
-- **MG-Schütze:** Maus dreht das MG, Linksklick feuert. Wer zu lange durchhält, muss warten, bis der Lauf abgekühlt ist.
+- **MG-Schütze:** Maus dreht das MG, Linksklick feuert. Wer zu lange durchhält, muss warten, bis der Lauf abgekühlt ist. Ohne Schützen zeigt das MG starr nach vorne und dreht mit dem Quad mit.
+- **Springen:** Über Kuppen und Schanzen hebt das Quad ab, wenn es schnell genug ist. Harte Landungen bremsen.
 - **Beifahrer:** schaut aus den eigenen Augen und schießt ganz normal (auch Granaten und Raketenwerfer).
 - **Schaden:** Kugeln treffen zuerst die Karosserie (40 % Schaden), Explosionen voll. Wird ein Quad zerstört, sterben die Insassen; das Wrack brennt kurz und das Quad steht nach 25 s wieder an seinem Platz. Verlassene Quads kehren nach 90 s zurück. Ab etwa 22 km/h überfährt man Gegner.
 - Eigenes Team beschädigt besetzte eigene Fahrzeuge nicht.
@@ -170,6 +171,14 @@ Etwa 230 × 190 m mit echtem Gelände (Hügel, Senken, Sandstrand, Meer) und Qua
 | E | Stützpunkt Ost | wie Stützpunkt West, gespiegelt |
 
 - Im Norden liegt ein Waldstück mit Hochsitz auf einem Hügel, dazwischen Hügel mit Felsen und Bäumen.
+- **Zwischen den Punkten:**
+  - Auf den beiden großen Hügeln stehen Ruinen mit halbhohen Mauern und einem Schornstein. Von dort überblickt man das Gelände.
+  - Im Osten liegen Felder mit Weizen (geduckt bist du darin versteckt), Acker, Heuballen, Silo und Vogelscheuche. Im Westen gibt es einen Obstgarten mit Bienenstöcken und Geräteschuppen.
+  - An der Straße zum Bahnhof stehen eine Tankstelle mit begehbarem Laden und daneben ein Teich mit Steg, Ruderboot und Schilf. Entlang der Straße verläuft eine Stromleitung.
+  - Auf den Straßen zwischen Dorf und Stützpunkten steht je ein Kontrollposten mit Wachhäuschen, Schranke und Sandsäcken. Auf dem Dorfplatz geben Marktstände Deckung.
+  - Am Strand im Nordwesten gibt es einen Badesteg mit Booten, Strandhütten, einen Rettungsturm, Sonnenschirme, Palmen und ein Volleyballnetz.
+  - Im Hafen stehen ein Tanklager, Prellböcke am Gleisende und Signale entlang der Strecke. Auf dem Meer fahren Segelboote und Kutter, am Horizont liegt ein Frachter.
+- **Sprungschanzen:** Vor beiden Teamlagern liegt eine Schanze aus Erde. Mit Schwung springt das Quad gut 10 m weit.
 - **Punkt erobern** auf Küstenland: Jeder gehaltene Punkt bringt deinem Team 0,4 Punkte pro Sekunde, 300 gewinnen. Oben siehst du A–E in der Farbe des Besitzers, im Bild schweben Markierungen mit Entfernung über den Punkten.
 - **Spawn:** Blau startet im Lager im Osten, Rot im Westen. Sobald dein Team Punkte hält, spawnst du auch in deren Nähe (nicht, solange dort gekämpft wird).
 - Deathmatch und Gun Game gehen auf der Karte auch – dann wird überall gespawnt.

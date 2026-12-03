@@ -925,8 +925,25 @@
       { x0: 94, z0: 0, x1: 114, z1: 26, h: 1.2, e: 8 },               // Lager Blau (HQ)
       { x0: -82, z0: 36, x1: -20, z1: 68, h: 0.6, e: 8 },             // Bahnhof
       { x0: -200, z0: 53, x1: 80, z1: 64, h: 0.6, e: 6 },             // Gleise
-      { x0: 14, z0: 36, x1: 200, z1: 73, h: 0.6, e: 9 }               // Hafen
+      { x0: 14, z0: 36, x1: 200, z1: 73, h: 0.6, e: 9 },              // Hafen
+      { x0: 38, z0: -64, x1: 66, z1: -46, h: 1.1, e: 8 },             // Felder (Ost)
+      { x0: -66, z0: -64, x1: -38, z1: -46, h: 1.1, e: 8 },           // Obstgarten (West)
+      { x0: 3, z0: 0, x1: 21, z1: 13, h: 0.9, e: 7 },                 // Tankstelle
+      { x0: 64, z0: -3, x1: 88, z1: 5, h: 1.2, e: 7 },                // Schanze Ost
+      { x0: -88, z0: -3, x1: -64, z1: 5, h: 1.2, e: 7 }               // Schanze West
     ];
+    const POND = [-13, 6, 6.5, 0.35];                                 // Teich: x, z, Radius, Wasserspiegel
+    const RAMPS = [[72, 1, 1], [-72, 1, -1]];                         // Sprungschanzen für Quads: Start x, z, Richtung (entlang x)
+    const rampH = (x, z) => {
+      let h = 0;
+      for (const [rx, rz, dir] of RAMPS) {
+        const u = (x - rx) * dir, w = sm(3.4, 2.2, Math.abs(z - rz));
+        if (u <= 0 || u >= 9.5 || !w) continue;
+        h += w * (u < 7.5 ? 2.2 * Math.pow(u / 7.5, 1.6) : 2.2 * (1 - (u - 7.5) / 2));
+      }
+      return h;
+    };
+    const FIELDS = [[40, -63, 52, -48, 'wheat'], [54, -63, 65, -55, 'plow'], [54, -53, 65, -47, 'crop']];
     const HILLS = [[-52, 14, 24, 7.5], [52, 14, 24, 7.5], [0, 20, 12, 3], [-62, -86, 26, 10], [62, -86, 26, 10], [0, -80, 30, 4.5], [-104, -6, 13, 4], [104, -6, 13, 4], [-30, 28, 9, 2.5], [30, 28, 9, 2.5], [-84, 30, 10, 3], [84, 30, 10, 3]];
     function H(x, z) {
       let h = 0.45 * Math.sin(x * 0.071 + 1.3) * Math.sin(z * 0.063 + 0.4) + 0.25 * Math.sin(x * 0.17 + z * 0.11);
@@ -938,6 +955,9 @@
         const dx = Math.max(Z.x0 - x, 0, x - Z.x1), dz = Math.max(Z.z0 - z, 0, z - Z.z1), d = Math.hypot(dx, dz);
         if (d < Z.e) h += (Z.h - h) * sm(Z.e, 0, d);
       }
+      // Teich: Mulde knapp unter dem Wasserspiegel, flaches Ufer
+      { const d = Math.hypot(x - POND[0], z - POND[1]), R = POND[2]; if (d < R + 3) { const tg = POND[3] - 0.25 - 0.55 * Math.max(0, 1 - d * d / (R * R)); h += (tg - h) * sm(R + 3, R, d); } }
+      h += rampH(x, z);
       // Meer: Kaimauer beim Hafen (senkrecht), sonst flacher Sandstrand
       if (x >= 14 && z > 72.6) h = -5;
       else if (x < 14 && z > 66) { const sh = 0.6 - (z - 66) * 0.17 - Math.max(0, z - 82) * 0.4; h = Math.min(h, sh); if (x > 4) h = Math.min(h, sh - (x - 4) * 0.3); }
@@ -962,6 +982,11 @@
       if (inR(x, z, -200, 53.5, 80, 63.5)) return { c: cv([0.48, 0.45, 0.42]), m: M.stone };
       if (inR(x, z, -82, 36, -20, 53)) return { c: cv([0.5, 0.49, 0.47]), m: M.asphalt };
       if (Math.hypot(x, z + 32) < 11) return { c: cv([0.66, 0.62, 0.55]), m: M.tiles };
+      if (inR(x, z, 3, 0, 21, 13)) return { c: cv([0.55, 0.55, 0.53]), m: M.concrete };
+      if (Math.hypot(x - POND[0], z - POND[1]) < POND[2] + 0.8) return { c: cv([0.36, 0.32, 0.24]), m: M.sand };
+      if (rampH(x, z) > 0.05) return { c: cv([0.52, 0.43, 0.3]), m: M.sand };
+      for (const [x0, z0, x1, z1, k] of FIELDS) if (inR(x, z, x0, z0, x1, z1)) return { c: cv(k === 'wheat' ? [0.5, 0.42, 0.25] : k === 'plow' ? [0.4, 0.3, 0.2] : [0.36, 0.34, 0.2]), m: M.sand };
+      if (inR(x, z, -66, -64, -38, -46)) return { c: cv(nz(x * 2, z * 2) > 0 ? [0.34, 0.5, 0.22] : [0.3, 0.46, 0.2]), m: M.grass };
       const rd = roadD(x, z);
       if (rd < 3.6) return { c: cv([0.33, 0.33, 0.35]), m: M.asphalt };
       if (rd < 4.6) return { c: cv([0.5, 0.44, 0.34]), m: M.sand };
@@ -1318,10 +1343,220 @@
       for (let i = 0; i < 40; i++) { const a = r(), side = i % 3; const x = side === 0 ? -HX - 8 - r() * 30 : side === 1 ? HX + 8 + r() * 30 : -HX + a * 2 * HX, z = side === 2 ? -HZ - 8 - r() * 30 : -HZ + a * (HZ + 60); if (z > 60) continue; Q(FT[i % FT.length][0], x, z, r() * 6, 9 + r() * 4, { org: true, y: H(x, z) - 0.3, far: true }); }
     }
 
+    // ------------------------------------------------------- Weltgestaltung
+    // Ruinen auf den beiden großen Hügeln: Mauerreste unterschiedlicher Höhe, Schornstein, Schutt
+    function ruin(sx) {
+      const cx = 55 * sx, cz = 13, rr = seeded(sx > 0 ? 41 : 42), X = lx => cx + lx * sx;
+      const seg = (lx0, lz0, lx1, lz1, hh) => {
+        if (hh <= 0) return;
+        const xa = Math.min(X(lx0), X(lx1)), xb = Math.max(X(lx0), X(lx1)), za = Math.min(cz + lz0, cz + lz1), zb = Math.max(cz + lz0, cz + lz1);
+        const y = Math.min(H(xa, za), H(xb, zb), H(xa, zb), H(xb, za)) - 0.3;
+        B(xa, za, xb, zb, y, y + 0.3 + hh, C.stone, M.brick);
+        D(xa - 0.03, za - 0.03, xb + 0.03, zb + 0.03, y + 0.3 + hh, y + 0.38 + hh, C.stoneL, M.stone);
+      };
+      const T = 0.45;
+      [2.7, 2.5, 1.2, 0, 0, 2.4, 2.9].forEach((h, i) => seg(-3.5 + i, -3 - T / 2, -2.5 + i, -3 + T / 2, h));
+      [2.9, 2.6, 2.0, 1.3, 0.8, 0.5].forEach((h, i) => seg(3.5 - T / 2, -3 + i, 3.5 + T / 2, -2 + i, h));
+      [0.6, 0.9, 0, 0, 1.5, 1.8, 2.2].forEach((h, i) => seg(-3.5 + i, 3 - T / 2, -2.5 + i, 3 + T / 2, h));
+      [2.7, 0, 0, 2.2, 1.6, 0.9].forEach((h, i) => seg(-3.5 - T / 2, -3 + i, -3.5 + T / 2, -2 + i, h));
+      { const y = H(X(3.1), cz - 2.6) - 0.3; B(Math.min(X(2.4), X(3.5)), cz - 3, Math.max(X(2.4), X(3.5)), cz - 1.9, y, y + 4.6, C.stone, M.brick); } // Schornstein
+      for (let i = 0; i < 9; i++) {
+        const lx = -3 + rr() * 6.5, lz = -2.5 + rr() * 6, s = 0.25 + rr() * 0.4, x = X(lx), z = cz + lz, y = H(x, z) - 0.1;
+        B(x - s, z - s * 0.8, x + s, z + s * 0.8, y, y + s * (0.8 + rr()), C.stoneL, M.stone);
+      }
+      { const y = H(cx, cz); D(Math.min(X(-2.6), X(1.8)), cz + 0.6, Math.max(X(-2.6), X(1.8)), cz + 0.9, y + 0.1, y + 0.35, C.wood2, M.wood); } // umgestürzter Balken
+      D(Math.min(X(-3.3), X(3.3)), cz - 2.8, Math.max(X(-3.3), X(3.3)), cz + 2.8, H(cx, cz) + 0.02, H(cx, cz) + 0.05, [0.5, 0.46, 0.4], M.tiles);
+    }
+    ruin(1); ruin(-1);
+
+    // Felder im Osten: Weizen (man kann sich hineinducken), Acker, Kartoffeln; Silo, Heuballen, Vogelscheuche
+    {
+      const y = 1.1;
+      for (const [x0, z0, x1, z1, k] of FIELDS) {
+        if (k === 'wheat') { const wr = seeded(71); for (let x = x0 + 0.4; x < x1 - 0.2; x += 0.58) for (let z = z0 + 0.3; z < z1 - 0.3; z += 1.5) { // Halmreihen in kurzen Stücken: Höhe und Farbe schwanken
+          if (Math.abs(x - 46) < 0.5) continue; // Fahrspur
+          const hh = 0.7 + wr() * 0.32, t = wr() * 0.08; D(x - 0.17, z, x + 0.17, Math.min(z1 - 0.3, z + 1.45), y - 0.1, y + hh, [0.84 + t, 0.7 + t, 0.34], M.grass); } }
+        if (k === 'plow') for (let z = z0 + 0.6; z < z1; z += 1.2) D(x0 + 0.3, z - 0.25, x1 - 0.3, z + 0.25, y - 0.1, y + 0.14, [0.36, 0.26, 0.17], M.sand);
+        if (k === 'crop') for (let z = z0 + 0.6; z < z1; z += 1.1) D(x0 + 0.4, z - 0.3, x1 - 0.4, z + 0.3, y - 0.1, y + 0.42, [0.25, 0.42, 0.18], M.grass);
+      }
+      // runde Heuballen (Deckung)
+      for (const [x, z] of [[57, -59], [60.5, -61], [63, -57.5], [58.5, -56.2]]) {
+        D(x - 0.75, z - 0.55, x + 0.75, z + 0.55, y, y + 1.2, C.hay, M.wood); D(x - 0.55, z - 0.75, x + 0.55, z + 0.75, y, y + 1.2, C.hay, M.wood);
+        D(x - 0.78, z - 0.3, x + 0.78, z + 0.3, y + 0.1, y + 1.1, [0.78, 0.64, 0.3], M.wood);
+        hide(true); B(x - 0.7, z - 0.7, x + 0.7, z + 0.7, y, y + 1.2, C.hay, M.wood); hide(false);
+      }
+      // Silo mit Kuppel und Leiter
+      { const x = 68, z = -49.5; B(x - 1.9, z - 1.4, x + 1.9, z + 1.4, y - 0.3, y + 10, C.stoneL, M.concrete); B(x - 1.4, z - 1.9, x + 1.4, z + 1.9, y - 0.3, y + 10, C.stoneL, M.concrete);
+        for (let i = 0; i < 4; i++) { const k = 1.7 - i * 0.4; D(x - k, z - k, x + k, z + k, y + 10 + i * 0.35, y + 10.35 + i * 0.35, C.metal, M.metal); }
+        for (const yy of [2.5, 5, 7.5]) D(x - 1.95, z - 1.45, x + 1.95, z + 1.45, y + yy, y + yy + 0.12, C.metalD, M.metal);
+        D(x - 1.97, z - 0.3, x - 1.9, z + 0.3, y + 0.4, y + 10, C.metalD, M.metal); }
+      // Vogelscheuche
+      { const x = 46, z = -55.5; D(x - 0.05, z - 0.05, x + 0.05, z + 0.05, y, y + 2.2, C.wood2, M.wood); D(x - 0.7, z - 0.04, x + 0.7, z + 0.04, y + 1.6, y + 1.7, C.wood2, M.wood);
+        D(x - 0.25, z - 0.15, x + 0.25, z + 0.15, y + 1.1, y + 1.75, [0.55, 0.2, 0.15], M.plaster); D(x - 0.15, z - 0.15, x + 0.15, z + 0.15, y + 1.8, y + 2.1, C.hay, M.wood); D(x - 0.3, z - 0.3, x + 0.3, z + 0.3, y + 2.1, y + 2.16, C.wood2, M.wood); D(x - 0.15, z - 0.15, x + 0.15, z + 0.15, y + 2.16, y + 2.35, C.wood2, M.wood); }
+      // Feldränder: Zaunpfosten und ein Wassertrog
+      for (let x = 38.5; x <= 66; x += 3.1) D(x - 0.06, -46.1, x + 0.06, -45.9, y, y + 1.1, C.wood2, M.wood);
+      D(38.5, -46.04, 66, -45.96, y + 0.85, y + 0.92, C.wood, M.wood);
+      B(52.6, -52, 53.6, -49.5, y, y + 0.6, C.metal, M.metal); D(52.7, -51.9, 53.5, -49.6, y + 0.5, y + 0.55, C.water, M.glass);
+      vehicle('zv:Vehicle_Pickup', 64, -44.2, Math.PI / 2, y, 5.0, 1.9);
+    }
+    // Obstgarten im Westen mit Bienenstöcken, Geräteschuppen und Holzstapel
+    {
+      const y = 1.1, rr = seeded(55);
+      for (let i = 0; i < 5; i++) for (let j = 0; j < 4; j++) { const x = -63 + i * 5.6 + (j % 2) * 1.2, z = -61 + j * 4.4; plant(j % 2 ? 'nt:CommonTree_4' : 'nt:CommonTree_3', x, z, rr() * 6, 4 + rr() * 1.2, 0.25); }
+      for (let i = 0; i < 4; i++) { const x = -40.5, z = -62 + i * 1.6; B(x - 0.4, z - 0.35, x + 0.4, z + 0.35, y, y + 0.75, i % 2 ? C.yellow : C.white, M.paint); D(x - 0.48, z - 0.42, x + 0.48, z + 0.42, y + 0.75, y + 0.85, C.wood2, M.wood); }
+      house(-66, -50, -60, -46, y, 'e', C.wood, C.roof2, { h: 2.8 });
+      for (let l = 0; l < 3; l++) for (let i = 0; i < 4 - l; i++) { const z = -45.2 + 0.001 * i, x = -57 + i * 0.42 + l * 0.21; D(x - 0.2, -45.6, x + 0.2, -43.2, y + l * 0.38, y + 0.38 + l * 0.38, [0.5, 0.36, 0.22], M.wood); }
+      hide(true); B(-57.2, -45.6, -55.2, -43.2, y, y + 1.1, C.wood, M.wood); hide(false);
+      // alter Holzkarren
+      { const x = -48, z = -47.5; B(x - 1.2, z - 0.7, x + 1.2, z + 0.7, y + 0.5, y + 1.0, C.wood, M.wood); D(x + 1.2, z - 0.05, x + 2.6, z + 0.05, y + 0.6, y + 0.7, C.wood2, M.wood);
+        for (const s of [-1, 1]) Q('zk:Wheel', x, z + s * 0.78, Math.PI / 2, [0.9, 0.9, 0.2], { y: y }); }
+    }
+
+    // Tankstelle an der Straße zum Bahnhof (Deckung unter dem Dach, begehbarer Laden)
+    {
+      const y = 0.9;
+      for (const [x, z] of [[4.6, 3], [11.4, 3], [4.6, 10], [11.4, 10]]) B(x - 0.2, z - 0.2, x + 0.2, z + 0.2, y, y + 4.4, C.white, M.paint);
+      B(3.6, 2, 12.4, 11, y + 4.4, y + 4.9, C.white, M.paint); D(3.55, 1.95, 12.45, 11.05, y + 4.55, y + 4.8, C.red, M.paint);
+      for (const px of [6.2, 9.8]) {
+        B(px - 0.35, 4.2, px + 0.35, 8.8, y, y + 0.22, C.concrete, M.concrete);
+        for (const pz of [5.2, 7.8]) { B(px - 0.28, pz - 0.4, px + 0.28, pz + 0.4, y + 0.22, y + 1.75, C.red, M.paint); D(px - 0.29, pz - 0.3, px + 0.29, pz + 0.3, y + 1.1, y + 1.55, C.white, M.paint); }
+      }
+      vehicle('kk:car_hatchback', 8, 6.5, 0.04, y, 4.0, 1.45);
+      house(13, 2, 20.5, 12, y, 'w', C.plaster4, C.roof2, { flat: true, h: 3.2 });
+      B(17.5, 3, 18.2, 6.5, y + 0.1, y + 1.1, C.wood2, M.wood);
+      furn('fu:bookcaseOpen', 19.9, 8.5, -Math.PI / 2, [1.4, 1.9, 0.4], y + 0.1, [0.2, 0.7, 1.9]); furn('fu:kitchenFridgeLarge', 19.7, 10.8, -Math.PI / 2, [1, 1.8, 0.8], y + 0.1, [0.4, 0.5, 1.8]);
+      D(12.96, 4, 13, 10, y + 2.5, y + 3.1, C.red, M.paint);
+      B(21.6, -0.6, 21.9, -0.3, y, y + 6.5, C.metalD, M.metal); D(21.5, -1.9, 22, 1.2, y + 5, y + 7.2, C.yellow, M.paint); D(21.45, -1.9, 22.05, 1.2, y + 5.9, y + 6.3, C.red, M.paint);
+      furn('zk:Wheels_Stack', 20.8, 13.2, 0.3, [0.9, null, 0.9], y, [0.45, 0.45, 1.0]); furn('kk:dumpster', 16, 13.6, 0, [1.8, null, 1.0], y, [0.9, 0.5, 1.2]);
+      for (const [x, z] of [[12.6, 1.2], [13.4, 1.4]]) furn('zk:Barrel', x, z, x, [0.7, 1.05, 0.7], y, [0.35, 0.35, 1.05]);
+    }
+    // Teich mit Steg, Schilf, Ruderboot und Bank
+    {
+      const [px, pz, R, wy] = POND;
+      D(px - R - 1, pz - R - 1, px + R + 1, pz + R + 1, wy - 0.02, wy, C.water, M.glass);
+      for (let i = 0; i < 9; i++) { const a = i * 0.7 + 0.3, x = px + Math.cos(a) * (R + 0.3), z = pz + Math.sin(a) * (R + 0.3); Q(i % 2 ? 'nt:Plant_1' : 'nt:Plant_2', x, z, a, 1.1, { y: H(x, z) - 0.05 }); }
+      const sy = 0.75; B(px + 2, pz - 0.7, px + R + 2.5, pz + 0.7, sy - 0.12, sy, C.wood, M.wood);
+      for (let x = px + 2.4; x < px + R + 2.5; x += 1.6) for (const s of [-1, 1]) D(x - 0.08, pz + s * 0.6 - 0.08, x + 0.08, pz + s * 0.6 + 0.08, -0.3, sy + (s > 0 ? 0.9 : 0), C.wood2, M.wood);
+      { const bx = px + 3.4, bz = pz + 1.7; D(bx - 1.3, bz - 0.5, bx + 1.3, bz + 0.5, wy - 0.15, wy + 0.25, [0.6, 0.32, 0.2], M.wood); D(bx - 1.7, bz - 0.3, bx - 1.3, bz + 0.3, wy - 0.05, wy + 0.25, [0.6, 0.32, 0.2], M.wood); D(bx - 0.2, bz - 0.45, bx + 0.2, bz + 0.45, wy + 0.1, wy + 0.18, C.wood2, M.wood); }
+      furn('fu:chair', px - 2, pz - R - 2.2, Math.PI, 1.0, H(px - 2, pz - R - 2.2));
+      { const x = px + 1.5, z = pz - R - 2.4, yb = H(x, z); B(x - 1, z - 0.25, x + 1, z + 0.25, yb, yb + 0.45, C.wood, M.wood); D(x - 1, z + 0.2, x + 1, z + 0.3, yb + 0.45, yb + 0.9, C.wood, M.wood); }
+    }
+    // Stromleitung entlang der Straße vom Dorf zum Bahnhof
+    {
+      const px = -5.6, pts = [-2, 10, 22, 34].map(z => [z, H(px, z)]);
+      for (const [z, y] of pts) {
+        B(px - 0.13, z - 0.13, px + 0.13, z + 0.13, y - 0.3, y + 8, C.wood2, M.wood);
+        D(px - 1, z - 0.07, px + 1, z + 0.07, y + 7.4, y + 7.56, C.wood2, M.wood);
+        for (const o of [-0.85, 0, 0.85]) D(px + o - 0.05, z - 0.05, px + o + 0.05, z + 0.05, y + 7.56, y + 7.8, C.white, M.paint);
+      }
+      for (let i = 0; i < pts.length - 1; i++) {
+        const [z0, y0] = pts[i], [z1, y1] = pts[i + 1], n = 8;
+        for (const o of [-0.85, 0, 0.85]) for (let k = 0; k < n; k++) {
+          const t = (k + 0.5) / n, hh = y0 + (y1 - y0) * t + 7.8 - 0.7 * 4 * t * (1 - t);
+          D(px + o - 0.012, z0 + (z1 - z0) * k / n, px + o + 0.012, z0 + (z1 - z0) * (k + 1) / n, hh - 0.015, hh + 0.015, C.metalD, M.metal);
+        }
+      }
+    }
+    // Kontrollposten an der Straße zwischen Dorf und Stützpunkten
+    function checkpoint(sx) {
+      const x = 53 * sx, zc = -38.5, y = H(x, zc), X = v => x + v * sx;
+      const bx0 = Math.min(X(-2), X(1)), bx1 = Math.max(X(-2), X(1));
+      B(bx0, -46.4, bx1, -43.6, y - 0.4, y + 0.1, C.concrete, M.concrete);
+      wall('x', bx0, bx1, -46.25, y + 0.1, 2.6, 0.3, C.olive, M.plaster);
+      wall('x', bx0, bx1, -43.75, y + 0.1, 2.6, 0.3, C.olive, M.plaster, [WIN((bx0 + bx1) / 2, 1.6, 1.0, 2.1)]);
+      wall('z', -46.1, -43.9, bx0 + 0.15, y + 0.1, 2.6, 0.3, C.olive, M.plaster, sx > 0 ? [DOOR(-45, 0.9)] : []);
+      wall('z', -46.1, -43.9, bx1 - 0.15, y + 0.1, 2.6, 0.3, C.olive, M.plaster, sx < 0 ? [DOOR(-45, 0.9)] : []);
+      D(bx0 - 0.3, -46.7, bx1 + 0.3, -43.3, y + 2.7, y + 2.95, C.olive2, M.wood);
+      // Schranke (rot-weiß, offen befahrbar)
+      const px = X(1.6); B(px - 0.15, -43.3, px + 0.15, -43, y, y + 1.2, C.metalD, M.metal);
+      for (let i = 0; i < 7; i++) D(px - 0.06, -42.9 + i * 0.6, px + 0.06, -42.3 + i * 0.6, y + 1.0, y + 1.12, i % 2 ? C.white : C.red, M.paint);
+      // Sandsackstellung auf der anderen Straßenseite
+      sandbags(Math.min(X(-2.5), X(2.5)), -33.4, Math.max(X(-2.5), X(2.5)), -32.6, H(x, -33));
+      sandbags(Math.min(X(2.5), X(3.3)), -33.4, Math.max(X(2.5), X(3.3)), -31, H(X(3), -32));
+      for (const [lx, lz] of [[-3, -41.2], [-5, -40.8], [3.5, -35.8]]) Q('zk:TrafficCone_1', X(lx), lz, 0, 0.7, { y: H(X(lx), lz) });
+      Q('zk:PlasticBarrier', X(-3.6), -35.4, Math.PI / 2, [1.6, null, null], { y: H(X(-3.6), -35.4) });
+    }
+    checkpoint(1); checkpoint(-1);
+
+    // Strand im Nordwesten: Badesteg mit Booten, Strandhütten, Rettungsturm, Sonnenschirme, Palmen, Volleyballnetz
+    {
+      const px0 = -42, px1 = -39.6, dy = 0.92;
+      B(px0, 65.2, px1, 79.6, dy - 0.15, dy, C.wood, M.wood);
+      for (let z = 66; z < 79.6; z += 2.4) for (const x of [px0 + 0.1, px1 - 0.1]) D(x - 0.09, z - 0.09, x + 0.09, z + 0.09, -2.5, dy + 0.85, C.wood2, M.wood);
+      D(px0, 66, px0 + 0.06, 79.6, dy + 0.75, dy + 0.85, C.wood2, M.wood); D(px1 - 0.06, 66, px1, 79.6, dy + 0.75, dy + 0.85, C.wood2, M.wood);
+      const boat = (x, z, L, col, cabin, yb) => { // yb: Unterkante (im Wasser -1,2, an Land auf dem Sand)
+        const b = yb === undefined ? -1.2 : yb, t = b + 0.85;
+        D(x - 0.8, z - L / 2, x + 0.8, z + L / 2 - 0.6, b, t, col, M.paint); D(x - 0.5, z + L / 2 - 0.6, x + 0.5, z + L / 2, b + 0.1, t, col, M.paint);
+        D(x - 0.72, z - L / 2 + 0.1, x + 0.72, z + L / 2 - 0.7, t - 0.03, t + 0.01, C.wood, M.wood);
+        if (cabin) { D(x - 0.6, z - 0.6, x + 0.6, z + 0.6, t, t + 0.94, C.white, M.paint); D(x - 0.62, z + 0.6, x + 0.62, z + 0.62, t + 0.34, t + 0.84, C.glass, M.glass); }
+      };
+      boat(-44, 76, 4.6, C.blue, true); boat(-37.4, 75.4, 3.6, C.red, false); boat(-46.5, 68.6, 3.2, C.white, false, H(-46.5, 68.6) - 0.25);
+      const cols = [C.red, C.blue, C.yellow, [0.3, 0.6, 0.45]];
+      for (let i = 0; i < 4; i++) {
+        const x = -100 + i * 4.2, z = 67.6, yb = H(x, z) - 0.25;
+        B(x - 1.1, z - 1, x + 1.1, z + 1, yb, yb + 2.5, cols[i], M.wood);
+        D(x - 1.3, z - 1.2, x + 1.3, z + 1.2, yb + 2.5, yb + 2.7, C.white, M.paint); D(x - 0.4, z + 1, x + 0.4, z + 1.03, yb + 0.25, yb + 2.0, C.wood2, M.wood);
+      }
+      { const x = -64, yb = H(x, 66.4) - 0.1; stairs(x, 66.2, 0, 1, 1.0, yb, 6, 0.37, 0.5, C.wood, M.wood);
+        const py = yb + 2.22; B(x - 1.2, 69.2, x + 1.2, 71.6, py - 0.18, py, C.wood, M.wood);
+        for (const [ox, oz] of [[-1.1, 69.3], [1, 69.3], [-1.1, 71.4], [1, 71.4]]) D(x + ox, oz, x + ox + 0.12, oz + 0.12, H(x + ox, oz) - 0.2, py + 2.2, C.white, M.paint);
+        D(x - 1.2, 71.45, x + 1.2, 71.6, py, py + 0.9, C.red, M.paint); D(x - 1.2, 69.2, x - 1.05, 71.6, py, py + 0.9, C.red, M.paint); D(x + 1.05, 69.2, x + 1.2, 71.6, py, py + 0.9, C.red, M.paint);
+        D(x - 1.5, 68.9, x + 1.5, 71.9, py + 2.2, py + 2.4, C.white, M.paint); }
+      const rr = seeded(13);
+      for (let i = 0; i < 9; i++) {
+        const x = -88 + i * 6.2 + rr() * 2, z = 67.6 + rr() * 3.5, yb = H(x, z);
+        if (Math.abs(x + 40.8) < 3 || Math.abs(x + 64) < 3) continue;
+        Q(i % 2 ? 'detail-parasol-a' : 'detail-parasol-b', x, z, rr() * 6, 2.5, { y: yb - 0.05 });
+        D(x + 0.6, z - 0.9, x + 1.5, z + 0.9, yb + 0.01, yb + 0.04, cols[i % 4], M.plaster);
+      }
+      for (const [x, z] of [[-106, 67], [-77, 66.6], [-22, 66.8], [-4, 67.4]]) plant('nt:PalmTree_1', x, z, x, 7.5, 0.25);
+      { const z = 69.5, yb = H(-28, z); for (const x of [-31, -25]) D(x - 0.06, z - 0.06, x + 0.06, z + 0.06, yb - 0.2, yb + 2.45, C.white, M.paint); D(-31, z - 0.02, -25, z + 0.02, yb + 1.6, yb + 2.4, [0.9, 0.9, 0.88], M.plaster); }
+    }
+    // Hafen: Tanklager am Ostrand
+    for (const [x, z] of [[109, 54], [109, 63]]) {
+      const y = 0.6;
+      B(x - 2.7, z - 1.9, x + 2.7, z + 1.9, y, y + 7, C.white, M.metal); B(x - 1.9, z - 2.7, x + 1.9, z + 2.7, y, y + 7, C.white, M.metal);
+      D(x - 2.75, z - 1.95, x + 2.75, z + 1.95, y + 4.8, y + 5.6, [0.18, 0.4, 0.66], M.paint); D(x - 1.95, z - 2.75, x + 1.95, z + 2.75, y + 4.8, y + 5.6, [0.18, 0.4, 0.66], M.paint);
+      for (let i = 0; i < 3; i++) { const k = 2.2 - i * 0.6; D(x - k, z - k, x + k, z + k, y + 7 + i * 0.3, y + 7.3 + i * 0.3, C.stoneL, M.metal); }
+      D(x - 2.78, z - 0.25, x - 2.72, z + 0.25, y + 0.3, y + 7, C.metalD, M.metal);
+      D(x - 6, z - 0.15, x - 2.7, z + 0.15, y + 0.6, y + 0.9, C.metal, M.metal);
+    }
+    // Gleisende im Hafen und Signale entlang der Strecke
+    for (const zc of [57, 61]) { B(78, zc - 1.1, 79.2, zc + 1.1, 0.6, 1.4, C.metalD, M.metal); D(77.95, zc - 1.0, 78, zc + 1.0, 0.9, 1.3, C.red, M.paint); D(77.92, zc - 0.5, 77.95, zc + 0.5, 0.9, 1.3, C.white, M.paint); }
+    for (const [x, on] of [[-96, 0], [-14, 1], [42, 0]]) {
+      const z = 55.3; D(x - 0.08, z - 0.08, x + 0.08, z + 0.08, 0.6, 5, C.metalD, M.metal); D(x - 0.25, z - 0.2, x + 0.25, z + 0.2, 4.2, 5.4, C.dark || [0.12, 0.12, 0.13], M.metal);
+      D(x - 0.12, z + 0.2, x + 0.12, z + 0.23, 4.95, 5.2, on ? [0.2, 1, 0.3] : [1, 0.15, 0.1], M.lamp); D(x - 0.12, z + 0.2, x + 0.12, z + 0.23, 4.45, 4.7, [0.15, 0.15, 0.15], M.metal);
+    }
+    // Dorfplatz: Marktstände (niedrige Deckung) und Blumenkästen
+    {
+      const y = 1.08, awn = [[C.red, C.white], [[0.2, 0.45, 0.3], C.white], [C.blue, C.yellow]];
+      [[-5.6, -27], [5.6, -27], [-5.6, -37]].forEach(([x, z], i) => {
+        B(x - 1.3, z - 0.45, x + 1.3, z + 0.45, y, y + 1.0, C.wood, M.wood);
+        for (const [ox, oz] of [[-1.35, -0.85], [1.25, -0.85], [-1.35, 0.75], [1.25, 0.75]]) D(x + ox, z + oz, x + ox + 0.1, z + oz + 0.1, y, y + 2.3, C.wood2, M.wood);
+        for (let k = 0; k < 6; k++) D(x - 1.5 + k * 0.5, z - 1.05, x - 1.0 + k * 0.5, z + 1.05, y + 2.3, y + 2.42, awn[i][k % 2], M.plaster);
+        for (let k = 0; k < 4; k++) D(x - 1.1 + k * 0.58, z - 0.3, x - 0.7 + k * 0.58, z + 0.3, y + 1.0, y + 1.22, [[0.85, 0.2, 0.15], [0.95, 0.6, 0.12], [0.4, 0.65, 0.2], [0.85, 0.75, 0.2]][(k + i) % 4], M.plaster);
+      });
+      for (const [x, z] of [[-9.4, -30], [9.4, -34], [-9.4, -35]]) { B(x - 0.35, z - 0.9, x + 0.35, z + 0.9, y, y + 0.5, C.wood2, M.wood); Q('nt:Flowers', x, z, x, 0.5, { y: y + 0.45 }); }
+    }
+    // Sprungschanzen (Holzkante an der Absprungstelle, Reifenstapel daneben)
+    for (const [rx, rz, dir] of RAMPS) {
+      const ex = rx + dir * 7.5, ey = H(ex, rz);
+      D(Math.min(ex, ex - dir * 0.3), rz - 2.3, Math.max(ex, ex - dir * 0.3), rz + 2.3, ey - 0.2, ey + 0.06, C.yellow, M.paint);
+      for (const s of [-1, 1]) furn('zk:Wheels_Stack', rx + dir * 3.5, rz + s * 3.6, 0.4, [0.9, null, 0.9], H(rx + dir * 3.5, rz + s * 3.6), [0.45, 0.45, 1.0]);
+    }
+
     // ------------------------------------------------------------ Grenzen, Meer
     W(-HX - 1, -HZ - 1, HX + 1, -HZ, -10, 40); W(-HX - 1, -HZ, -HX, 90, -10, 40); W(HX, -HZ, HX + 1, 90, -10, 40);
     W(-HX, 80, 14, 81, -10, 40); W(13.8, 72.5, 14.3, 81, -10, 40);
     D(-700, 60, 700, 900, -8, -0.8, C.water, M.glass);
+    // Kulisse auf dem Meer: Segelboote, Fischkutter, Bojen, ein Frachter am Horizont
+    for (const [x, z, k] of [[-70, 118, 0], [-18, 140, 1], [30, 126, 0], [-120, 150, 1]]) {
+      D(x - 1.1, z - 3, x + 1.1, z + 2.2, -1.4, 0.2, k ? [0.75, 0.3, 0.2] : C.white, M.paint); D(x - 0.7, z + 2.2, x + 0.7, z + 3.2, -1.2, 0.2, k ? [0.75, 0.3, 0.2] : C.white, M.paint);
+      if (k) { D(x - 0.9, z - 2.2, x + 0.9, z - 0.4, 0.2, 1.8, C.white, M.paint); D(x - 0.05, z - 0.2, x + 0.05, z - 0.1, 0.2, 5, C.metalD, M.metal); }
+      else { D(x - 0.06, z - 0.3, x + 0.06, z - 0.18, 0.2, 8.5, C.white, M.paint); D(x - 0.03, z - 0.18, x + 0.03, z + 2.4, 1, 7.8, [0.95, 0.94, 0.9], M.plaster); D(x - 0.03, z - 2.4, x + 0.03, z - 0.3, 1.5, 6.5, [0.9, 0.4, 0.2], M.plaster); }
+    }
+    for (let i = 0; i < 6; i++) { const x = -100 + i * 22, z = 96 + (i % 2) * 4; D(x - 0.35, z - 0.35, x + 0.35, z + 0.35, -1, 0.5, i % 2 ? C.red : C.yellow, M.paint); }
+    D(120, 230, 230, 252, -6, 9, C.hull2, M.metal); D(128, 233, 150, 249, 9, 17, C.white, M.plaster); for (let x = 156; x < 225; x += 7) D(x, 232, x + 6, 250, 9, 9 + 2.6 * (1 + (x % 3)), CONT[(x / 7 | 0) % CONT.length], M.metal);
     // Leuchtturm auf der Mole im Westen (Kulisse)
     D(-140, 84, -134, 90, -2, 1, C.stone, M.stone); D(-138.5, 85.5, -135.5, 88.5, 1, 14, C.white, M.plaster); D(-138.7, 85.3, -135.3, 88.7, 6, 8, C.red, M.paint); D(-138, 86, -136, 88, 14, 16, C.yellow, M.lamp);
 

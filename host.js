@@ -686,6 +686,7 @@ function cfgMsg() { return { t: 'cfg', map: mapId, mode, limit: mode === 'ctp' ?
       // Sitzplätze aufräumen (tot, weg, gewechselt)
       v.seat.forEach((id, i) => { const p = players.get(id); if (id && (!p || !p.alive || !p.veh || p.veh.id !== v.id || p.veh.s !== i)) { v.seat[i] = 0; vehMsg(v); } });
       if (!v.seat[0]) v.spd = 0;
+      if (!v.seat[1]) { v.ty = v.yaw; v.tp = 0; } // leeres MG zeigt starr nach vorne
       if (!v.seat[0] && !v.seat[1] && t - v.lastUse > 90000 && Math.hypot(v.p[0] - v.home.p[0], v.p[2] - v.home.p[2]) > 8) { const h = v.home; Object.assign(v, { p: h.p.slice(), yaw: h.yaw, pitch: 0, roll: 0, hp: S.VEH[v.k].hp, lastUse: t }); }
     }
   }
