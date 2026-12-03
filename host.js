@@ -33,8 +33,11 @@ let leaderId = 0; // wer die Lobby steuert: der erste Mensch (beim Browser-Host 
   const zMode = () => mode === 'zombies';
 const mate = (a, b) => a && b && a !== b && ((teamMode() && a.team === b.team) || zMode());
   // Eroberungspunkt: owner/cap = Team (-1 = keins), prog 0..1, Punkte je Team
-  let cp = { owner: -1, cap: -1, prog: 0, score: [0, 0], n: [0, 0] };
-  function resetCP() { cp = { owner: -1, cap: -1, prog: 0, score: [0, 0], n: [0, 0] }; }
+  // Eroberungspunkte (eine Karte kann mehrere haben): je Punkt Besitzer, erobernes Team, Fortschritt, Spieler im Ring
+  let cp = { pts: [], score: [0, 0] };
+  function resetCP() { cp = { pts: MAP.points.map(() => ({ owner: -1, cap: -1, prog: 0, n: [0, 0] })), score: [0, 0] }; }
+  resetCP();
+  const cpLimit = () => MAP.cpLimit || CTP_LIMIT;
   function teamCount(tm) { let n = 0; for (const p of players.values()) if (p.team === tm) n++; return n; }
   function pickTeam() { return teamCount(0) <= teamCount(1) ? 0 : 1; }
   function setTeams() { // nach Moduswechsel ausgleichen: abwechselnd Menschen, dann Bots
@@ -83,8 +86,14 @@ const mate = (a, b) => a && b && a !== b && ((teamMode() && a.team === b.team) |
   function spawnPlayer(p) {
     // Spawnpunkt mit größtem Abstand zu lebenden Gegnern (zufällig unter den besten drei)
     // Team-Modus: Blau startet im Osten, Rot im Westen, nie direkt am Punkt
-    const P = MAP.point;
-    const pool = teamMode() ? MAP.spawns.filter(s => ((s[0] + s[2] * 0.01 >= 0) ? 0 : 1) === p.team && (!P || Math.hypot(s[0] - P[0], s[2] - P[2]) > P[3] + 3)) : MAP.spawns;
+    const P = MAP.points[0];
+    let pool;
+    if (teamMode() && MAP.points.length > 1) { // mehrere Punkte: eigene Basis oder eigene, nicht umkämpfte Punkte
+      pool = MAP.spawns.filter(s => s.tag === 'b' + p.team || (typeof s.tag === 'number' && cp.pts[s.tag] && cp.pts[s.tag].owner === p.team && !cp.pts[s.tag].n[1 - p.team]));
+      if (!pool.length) pool = MAP.spawns.filter(s => s.tag === 'b' + p.team);
+    } else if (teamMode()) pool = MAP.spawns.filter(s => ((s[0] + s[2] * 0.01 >= 0) ? 0 : 1) === p.team && (!P || Math.hypot(s[0] - P[0], s[2] - P[2]) > P[3] + 3));
+    else pool = MAP.spawns;
+    if (!pool.length) pool = MAP.spawns;
     const scored = pool.map(s => {
       let d = 999;
       for (const q of players.values()) if (q !== p && q.alive && !mate(q, p)) d = Math.min(d, Math.hypot(q.p[0] - s[0], q.p[2] - s[2]));
@@ -196,7 +205,7 @@ function goLobby() {
   broadcast({ t: 'tolobby' });
   broadcast(lobbyMsg());
 }
-function cfgMsg() { return { t: 'cfg', map: mapId, mode, limit: mode === 'ctp' ? CTP_LIMIT : DM_LIMIT, kpl: KPL }; }
+function cfgMsg() { return { t: 'cfg', map: mapId, mode, limit: mode === 'ctp' ? cpLimit() : DM_LIMIT, kpl: KPL }; }
 
   // ------------------------------------------------------------ Nachrichten
   function onMessage(conn, m) {
@@ -228,7 +237,7 @@ function cfgMsg() { return { t: 'cfg', map: mapId, mode, limit: mode === 'ctp' ?
       case 's': {
         if (!pl.alive || !vec(m.p) || !num(m.y) || !num(m.x)) return;
         pl.p[0] = Math.max(-MAP.HX, Math.min(MAP.HX, m.p[0]));
-        pl.p[1] = Math.max(-1, Math.min(30, m.p[1]));
+        pl.p[1] = Math.max(-6, Math.min(60, m.p[1]));
         pl.p[2] = Math.max(-MAP.HZ, Math.min(MAP.HZ, m.p[2]));
         pl.yaw = m.y; pl.pitch = Math.max(-1.6, Math.min(1.6, m.x));
         pl.fl = m.f & 63; pl.slot = Math.max(0, Math.min(5, m.w | 0));
@@ -557,11 +566,24 @@ function cfgMsg() { return { t: 'cfg', map: mapId, mode, limit: mode === 'ctp' ?
   function buildGrid() {
     GW = Math.round(2 * MAP.HX / CELL); GH = Math.round(2 * MAP.HZ / CELL);
     blocked = new Uint8Array(GW * GH); bfsPrev = new Int32Array(GW * GH); bfsQ = new Int32Array(GW * GH);
-    const r = 0.38;
-    for (let gz = 0; gz < GH; gz++) for (let gx = 0; gx < GW; gx++) {
-      const cx = -MAP.HX + (gx + 0.5) * CELL, cz = -MAP.HZ + (gz + 0.5) * CELL;
-      for (const b of MAP.boxes) {
-        if (b.y0 < 1.75 && b.y1 > 0.2 && cx + r > b.x0 && cx - r < b.x1 && cz + r > b.z0 && cz - r < b.z1) { blocked[gz * GW + gx] = 1; break; }
+    const r = 0.38, T = MAP.terrain, gy = new Float32Array(GW * GH);
+    const cx = gx => -MAP.HX + (gx + 0.5) * CELL, cz = gz => -MAP.HZ + (gz + 0.5) * CELL;
+    if (T) { // Geländehöhe je Zelle; zu steil oder Wasser = gesperrt
+      for (let gz = 0; gz < GH; gz++) for (let gx = 0; gx < GW; gx++) gy[gz * GW + gx] = S.terrainH(cx(gx), cz(gz));
+      for (let gz = 0; gz < GH; gz++) for (let gx = 0; gx < GW; gx++) {
+        const i = gz * GW + gx, h = gy[i];
+        if (h < -1.2) { blocked[i] = 1; continue; }
+        const hx = gy[gz * GW + Math.min(GW - 1, gx + 1)] - gy[gz * GW + Math.max(0, gx - 1)], hz = gy[Math.min(GH - 1, gz + 1) * GW + gx] - gy[Math.max(0, gz - 1) * GW + gx];
+        if (Math.hypot(hx, hz) / (2 * CELL) > 0.9) blocked[i] = 1;
+      }
+    }
+    // Kästen in die Zellen eintragen (nur die Zellen unter dem Kasten prüfen)
+    for (const b of MAP.boxes) {
+      const ax = Math.max(0, Math.floor((b.x0 - r + MAP.HX) / CELL)), bx = Math.min(GW - 1, Math.floor((b.x1 + r + MAP.HX) / CELL));
+      const az = Math.max(0, Math.floor((b.z0 - r + MAP.HZ) / CELL)), bz = Math.min(GH - 1, Math.floor((b.z1 + r + MAP.HZ) / CELL));
+      for (let gz = az; gz <= bz; gz++) for (let gx = ax; gx <= bx; gx++) {
+        const x = cx(gx), z = cz(gz), i = gz * GW + gx, g = gy[i];
+        if (b.y0 < g + 1.75 && b.y1 > g + 0.2 && x + r > b.x0 && x - r < b.x1 && z + r > b.z0 && z - r < b.z1) blocked[i] = 1;
       }
     }
   }
@@ -759,7 +781,13 @@ function cfgMsg() { return { t: 'cfg', map: mapId, mode, limit: mode === 'ctp' ?
     }
     if (!ai.path || ai.pi >= ai.path.length || t >= ai.repathAt) {
       let goal = null;
-      if (teamMode() && MAP.point && !w.melee && Math.random() < 0.7) { const P = MAP.point; goal = [P[0] + rnd(-P[3], P[3]) * 0.6, P[2] + rnd(-P[3], P[3]) * 0.6]; }
+      if (teamMode() && MAP.points.length && !w.melee && Math.random() < 0.7) {
+        // Ziel: nächster Punkt, der nicht dem eigenen Team gehört (sonst ein zufälliger eigener zum Verteidigen)
+        let P = null, bd = 1e9;
+        MAP.points.forEach((q, i) => { if (cp.pts[i] && cp.pts[i].owner === b.team) return; const d = Math.hypot(q[0] - b.p[0], q[2] - b.p[2]) * (0.6 + Math.random() * 0.8); if (d < bd) { bd = d; P = q; } });
+        if (!P) P = MAP.points[Math.floor(Math.random() * MAP.points.length)];
+        goal = [P[0] + rnd(-P[3], P[3]) * 0.6, P[2] + rnd(-P[3], P[3]) * 0.6];
+      }
       else if (w.melee || Math.random() < 0.75) {
         let bd = 1e9;
         for (const q of players.values()) { if (q === b || !q.alive || mate(q, b)) continue; const d = dist3(b.p, q.p); if (d < bd) { bd = d; goal = [q.p[0], q.p[2]]; } }
@@ -784,25 +812,28 @@ function cfgMsg() { return { t: 'cfg', map: mapId, mode, limit: mode === 'ctp' ?
 
   // ------------------------------------------------------------------ Tick
   function cpTick(dt) {
-    const P = MAP.point, n = [0, 0];
-    for (const p of players.values()) if (p.alive && Math.hypot(p.p[0] - P[0], p.p[2] - P[2]) < P[3] && Math.abs(p.p[1] - P[1]) < 3) n[p.team]++;
-    cp.n = n;
-    const only = n[0] && !n[1] ? 0 : n[1] && !n[0] ? 1 : -1, rate = 1 / S.MODES.ctp.capTime;
-    if (only >= 0 && only !== cp.owner) {
-      if (cp.cap !== only) { cp.prog = Math.max(0, cp.prog - rate * 2 * dt); if (cp.prog === 0) cp.cap = only; }
-      else cp.prog += rate * dt * Math.min(2, 1 + 0.35 * (n[only] - 1));
-      if (cp.cap === only && cp.prog >= 1) {
-        cp.owner = only; cp.cap = -1; cp.prog = 0;
-        broadcast({ t: 'chat', id: 0, m: 'Team ' + S.TEAMS[only].n + ' hat den Punkt erobert!' });
-        broadcast({ t: 'cpcap', team: only });
-      }
-    } else if (only < 0 && !n[0] && !n[1]) cp.prog = Math.max(0, cp.prog - rate * 0.5 * dt);
-    else if (only >= 0 && only === cp.owner) cp.prog = Math.max(0, cp.prog - rate * dt);
-    if (!cp.prog && only < 0) cp.cap = -1;
-    if (cp.owner >= 0) {
-      cp.score[cp.owner] += dt;
-      if (cp.score[cp.owner] >= CTP_LIMIT) { cp.score[cp.owner] = CTP_LIMIT; endRound(cp.owner); }
-    }
+    const rate = 1 / S.MODES.ctp.capTime;
+    MAP.points.forEach((P, i) => {
+      const c = cp.pts[i]; if (!c) return;
+      const n = [0, 0];
+      for (const p of players.values()) if (p.alive && Math.hypot(p.p[0] - P[0], p.p[2] - P[2]) < P[3] && Math.abs(p.p[1] - P[1]) < 3) n[p.team]++;
+      c.n = n;
+      const only = n[0] && !n[1] ? 0 : n[1] && !n[0] ? 1 : -1;
+      if (only >= 0 && only !== c.owner) {
+        if (c.cap !== only) { c.prog = Math.max(0, c.prog - rate * 2 * dt); if (c.prog === 0) c.cap = only; }
+        else c.prog += rate * dt * Math.min(2, 1 + 0.35 * (n[only] - 1));
+        if (c.cap === only && c.prog >= 1) {
+          c.owner = only; c.cap = -1; c.prog = 0;
+          const nm = MAP.points.length > 1 ? 'Punkt ' + P[5] + ' (' + P[4] + ')' : 'den Punkt';
+          broadcast({ t: 'chat', id: 0, m: 'Team ' + S.TEAMS[only].n + ' hat ' + nm + ' erobert!' });
+          broadcast({ t: 'cpcap', team: only, i });
+        }
+      } else if (only < 0 && !n[0] && !n[1]) c.prog = Math.max(0, c.prog - rate * 0.5 * dt);
+      else if (only >= 0 && only === c.owner) c.prog = Math.max(0, c.prog - rate * dt);
+      if (!c.prog && only < 0) c.cap = -1;
+      if (c.owner >= 0) cp.score[c.owner] += dt * MAP.cpRate;
+    });
+    for (const tm of [0, 1]) if (cp.score[tm] >= cpLimit()) { cp.score[tm] = cpLimit(); endRound(tm); return; }
   }
   // ------------------------------------------------------------- Zombies
   // Wellen: Pause (Kaufen) -> Welle (Zombies kommen durch die Zaunlücken) -> Pause ... bis alle Spieler tot sind
@@ -942,7 +973,7 @@ function cfgMsg() { return { t: 'cfg', map: mapId, mode, limit: mode === 'ctp' ?
         if (t >= n.boomAt) { nades.splice(i, 1); explode(n); }
       }
       for (let i = smokes.length - 1; i >= 0; i--) if (t >= smokes[i].until) smokes.splice(i, 1);
-      if (teamMode() && MAP.point && state === 'play') cpTick(dt);
+      if (teamMode() && MAP.points.length && state === 'play') cpTick(dt);
       if (zMode() && state === 'play') zTick(t, dt);
       if (state === 'play') ksTick(t, dt);
       for (const it of items) {
@@ -966,7 +997,7 @@ function cfgMsg() { return { t: 'cfg', map: mapId, mode, limit: mode === 'ctp' ?
       snap.z = Z.list.map(z => [z.id, r2(z.p[0]), r2(z.p[1]), r2(z.p[2]), Math.round(z.yaw * 100) / 100, z.type, Math.round(z.hp / z.max * 100), t < z.stun ? 1 : 0]);
       snap.tu = Z.turrets.map(u => [u.id, r2(u.p[0]), r2(u.p[1]), r2(u.p[2]), Math.round(u.yaw * 100) / 100, u.k === 'heavy' ? 1 : 0, Math.ceil((u.until - t) / 1000), u.owner]);
     }
-    if (teamMode()) snap.cp = [cp.owner, cp.cap, Math.round(cp.prog * 100), Math.floor(cp.score[0]), Math.floor(cp.score[1]), cp.n[0], cp.n[1]];
+    if (teamMode()) snap.cp = { s: [Math.floor(cp.score[0]), Math.floor(cp.score[1])], p: cp.pts.map(c => [c.owner, c.cap, Math.round(c.prog * 100), c.n[0], c.n[1]]) };
     broadcast(snap);
     if (t - lastPing > 2000) { lastPing = t; broadcast({ t: 'pings', l: [...players.values()].map(p => [p.id, p.ping]) }); }
   }

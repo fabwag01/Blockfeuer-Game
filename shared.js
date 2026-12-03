@@ -171,7 +171,7 @@
     dm:      { n: 'Deathmatch', d: 'Freie Waffenwahl. Wer zuerst 40 Kills hat, gewinnt.', limit: 40 },
     zombies: { n: 'Zombies', d: 'Gemeinsam gegen Wellen von Zombies auf der Tankstelle. Kills bringen Coins – damit kauft ihr Waffen, Munition, Granaten, Medipacks und Geschütztürme (Taste B).', coop: true, map: 'tanke' },
     range:   { n: 'Schießstand', d: 'Alle Waffen ausprobieren und auf Zielscheiben schießen.', practice: true },
-    ctp:     { n: 'Punkt erobern', d: 'Team Blau gegen Team Rot. Erobert den Punkt in der Mitte und haltet ihn – 1 Punkt pro Sekunde, 180 gewinnen.', limit: 180, teams: true, capTime: 7 }
+    ctp:     { n: 'Punkt erobern', d: 'Team Blau gegen Team Rot. Erobert die Punkte und haltet sie – wer genug Punkte sammelt, gewinnt (Altstadt/Wüstendorf: ein Punkt, 180 gewinnen; Küstenland: fünf Punkte A–E, 300 gewinnen).', limit: 180, teams: true, capTime: 7 }
   };
   // welche Waffe hält ein Spieler in einem Slot? 0 = Primär, 1 = Sekundär, 2 = Messer
   // ---------------------------------------------------------------- Zombies
@@ -876,12 +876,506 @@
       env: { sun: [0.75, 0.22, -0.45], sunCol: [2.3, 1.25, 0.75], ambT: [0.2, 0.2, 0.33], ambB: [0.12, 0.1, 0.12], fog: [0.27, 0.23, 0.3], fogD: 0.02, skyZ: [0.12, 0.13, 0.3], skyH: [0.62, 0.36, 0.3], sunC: [1, 0.55, 0.3], clouds: 0.55 } };
   }
 
+  // ------------------------------------------- Karte 5: Küstenland (groß, mit Gelände)
+  // Hügeliges Land am Meer: Dorf in der Mitte, zwei Stützpunkte (West/Ost), Bahnhof und Hafen mit Containern im Süden,
+  // Waldstück im Norden. Fünf Eroberungspunkte A–E, Teams starten in ihren Lagern (HQ) an den Seiten.
+  function buildLand(K) {
+    const { B, D, Q, hide } = K, HX = 115, HZ = 95, M = MAT;
+    const C = {
+      plaster: [0.86, 0.82, 0.72], plaster2: [0.78, 0.7, 0.58], plaster3: [0.72, 0.78, 0.8], plaster4: [0.9, 0.86, 0.78], roof: [0.55, 0.24, 0.18], roof2: [0.36, 0.32, 0.3],
+      wood: [0.55, 0.38, 0.22], wood2: [0.42, 0.29, 0.17], floor: [0.5, 0.4, 0.3], stone: [0.62, 0.6, 0.56], stoneL: [0.74, 0.72, 0.68], concrete: [0.6, 0.6, 0.58],
+      olive: [0.38, 0.4, 0.28], olive2: [0.3, 0.33, 0.22], tan: [0.66, 0.58, 0.42], sand: [0.72, 0.64, 0.46], metal: [0.42, 0.44, 0.47], metalD: [0.26, 0.27, 0.29],
+      rail: [0.45, 0.42, 0.4], sleeper: [0.33, 0.25, 0.18], glass: [0.4, 0.55, 0.62], white: [0.92, 0.92, 0.9], yellow: [0.85, 0.7, 0.15], hull: [0.32, 0.14, 0.12], hull2: [0.2, 0.22, 0.25],
+      water: [0.12, 0.3, 0.38], hay: [0.85, 0.72, 0.36], red: [0.7, 0.18, 0.14], blue: [0.18, 0.34, 0.68], green: [0.25, 0.42, 0.25], train: [0.2, 0.36, 0.3], train2: [0.55, 0.15, 0.12]
+    };
+    const CONT = [[0.62, 0.2, 0.16], [0.2, 0.42, 0.3], [0.18, 0.32, 0.55], [0.82, 0.48, 0.14], [0.55, 0.55, 0.52], [0.78, 0.66, 0.2], [0.45, 0.2, 0.4]];
+    const W = (x0, z0, x1, z1, y0, y1) => { const b = mk(x0, z0, x1, z1, y0, y1, [0, 0, 0], 0); b.inv = 1; boxes.push(b); }; // unsichtbare Wand
+    const sm = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+
+    // ---------------------------------------------------------------- Gelände
+    const ZONES = [
+      { x0: -36, z0: -58, x1: 36, z1: -4, h: 1.0, e: 12 },            // Dorf
+      { x0: -113, z0: -68, x1: -68, z1: -22, h: 2.5, e: 10 },         // Stützpunkt West
+      { x0: 68, z0: -68, x1: 113, z1: -22, h: 2.5, e: 10 },           // Stützpunkt Ost
+      { x0: -114, z0: 0, x1: -94, z1: 26, h: 1.2, e: 8 },             // Lager Rot (HQ)
+      { x0: 94, z0: 0, x1: 114, z1: 26, h: 1.2, e: 8 },               // Lager Blau (HQ)
+      { x0: -82, z0: 36, x1: -20, z1: 68, h: 0.6, e: 8 },             // Bahnhof
+      { x0: -200, z0: 53, x1: 80, z1: 64, h: 0.6, e: 6 },             // Gleise
+      { x0: 14, z0: 36, x1: 200, z1: 73, h: 0.6, e: 9 }               // Hafen
+    ];
+    const HILLS = [[-52, 14, 24, 7.5], [52, 14, 24, 7.5], [0, 20, 12, 3], [-62, -86, 26, 10], [62, -86, 26, 10], [0, -80, 30, 4.5], [-104, -6, 13, 4], [104, -6, 13, 4], [-30, 28, 9, 2.5], [30, 28, 9, 2.5], [-84, 30, 10, 3], [84, 30, 10, 3]];
+    function H(x, z) {
+      let h = 0.45 * Math.sin(x * 0.071 + 1.3) * Math.sin(z * 0.063 + 0.4) + 0.25 * Math.sin(x * 0.17 + z * 0.11);
+      for (const [hx, hz, r, a] of HILLS) h += a * Math.exp(-((x - hx) * (x - hx) + (z - hz) * (z - hz)) / (r * r) * 1.6);
+      // außerhalb des Spielfelds steigt das Land zu Bergen an (nur Kulisse)
+      const ox = Math.max(0, Math.abs(x) - HX + 4), oz = Math.max(0, -z - HZ + 4);
+      if (ox || oz) h += Math.min(32, Math.pow(ox + oz, 1.2) * 0.3) * (0.8 + 0.2 * Math.sin(x * 0.09 + z * 0.05)) + Math.min(ox + oz, 20) * 0.08 * Math.sin(x * 0.21 - z * 0.17);
+      for (const Z of ZONES) {
+        const dx = Math.max(Z.x0 - x, 0, x - Z.x1), dz = Math.max(Z.z0 - z, 0, z - Z.z1), d = Math.hypot(dx, dz);
+        if (d < Z.e) h += (Z.h - h) * sm(Z.e, 0, d);
+      }
+      // Meer: Kaimauer beim Hafen (senkrecht), sonst flacher Sandstrand
+      if (x >= 14 && z > 72.6) h = -5;
+      else if (x < 14 && z > 66) { const sh = 0.6 - (z - 66) * 0.17 - Math.max(0, z - 82) * 0.4; h = Math.min(h, sh); if (x > 4) h = Math.min(h, sh - (x - 4) * 0.3); }
+      return Math.max(h, -6);
+    }
+    const ROADS = [
+      [[-70, -41], [-36, -36], [36, -36], [70, -41]],
+      [[0, -58], [0, -4], [0, 16], [0, 30], [0, 38]], [[-60, 37], [-20, 38], [0, 38], [20, 38], [44, 38]],
+      [[-90, -22], [-96, -6], [-100, 12], [-95, 30], [-80, 37]], [[90, -22], [96, -6], [100, 12], [95, 30], [80, 37]],
+      [[-20, -94], [-8, -76], [6, -66], [14, -58]]
+    ];
+    const segD = (x, z, a, b) => { const dx = b[0] - a[0], dz = b[1] - a[1], l2 = dx * dx + dz * dz, t = Math.max(0, Math.min(1, ((x - a[0]) * dx + (z - a[1]) * dz) / l2)); return Math.hypot(x - a[0] - dx * t, z - a[1] - dz * t); };
+    const roadD = (x, z) => { let d = 1e9; ROADS.forEach((r, k) => { for (let i = 0; i < r.length - 1; i++) d = Math.min(d, segD(x, z, r[i], r[i + 1]) + (k === 5 ? 1.5 : 0)); }); return d; };
+    const inR = (x, z, x0, z0, x1, z1) => x >= x0 && x <= x1 && z >= z0 && z <= z1;
+    const nz = (x, z) => Math.sin(x * 0.37 + z * 0.21) * 0.5 + Math.sin(x * 0.13 - z * 0.29) * 0.5;
+    function paint(x, y, z, ny) {
+      const v = 1 + nz(x, z) * 0.05, cv = c => [c[0] * v, c[1] * v, c[2] * v];
+      if (y < -0.9) return { c: cv([0.5, 0.47, 0.38]), m: M.sand };
+      if (z > 66 && x < 14) return { c: cv([0.84, 0.77, 0.58]), m: M.sand };
+      if (inR(x, z, 14, 36, 200, 73)) return { c: cv([0.56, 0.56, 0.54]), m: M.concrete };
+      if (inR(x, z, -113, -68, -68, -22) || inR(x, z, 68, -68, 113, -22)) return { c: cv([0.58, 0.55, 0.47]), m: M.sand };
+      if (inR(x, z, -200, 53.5, 80, 63.5)) return { c: cv([0.48, 0.45, 0.42]), m: M.stone };
+      if (inR(x, z, -82, 36, -20, 53)) return { c: cv([0.5, 0.49, 0.47]), m: M.asphalt };
+      if (Math.hypot(x, z + 32) < 11) return { c: cv([0.66, 0.62, 0.55]), m: M.tiles };
+      const rd = roadD(x, z);
+      if (rd < 3.6) return { c: cv([0.33, 0.33, 0.35]), m: M.asphalt };
+      if (rd < 4.6) return { c: cv([0.5, 0.44, 0.34]), m: M.sand };
+      if (ny < 0.8) return { c: cv([0.5, 0.44, 0.36]), m: M.stone };
+      if (inR(x, z, -38, -96, 38, -60)) return { c: cv([0.24, 0.36, 0.17]), m: M.grass };
+      const g = nz(x * 0.4, z * 0.4);
+      return { c: cv(g > 0.55 ? [0.44, 0.52, 0.26] : g < -0.6 ? [0.3, 0.45, 0.2] : [0.36, 0.5, 0.23]), m: M.grass };
+    }
+
+    // ---------------------------------------------------------------- Hilfen
+    // Wand entlang x (ax = 'x') oder z: von a0 bis a1, Mitte c, Höhe h ab y0, Dicke th, Öffnungen [von, bis, unten, oben]
+    function wall(ax, a0, a1, c, y0, h, th, col, m, ops) {
+      ops = (ops || []).slice().sort((p, q) => p[0] - q[0]);
+      const put = (u0, u1, v0, v1) => { if (u1 - u0 < 0.01 || v1 - v0 < 0.01) return; if (ax === 'x') B(u0, c - th / 2, u1, c + th / 2, y0 + v0, y0 + v1, col, m); else B(c - th / 2, u0, c + th / 2, u1, y0 + v0, y0 + v1, col, m); };
+      let u = a0;
+      for (const [o0, o1, lo, hi] of ops) { put(u, o0, 0, h); put(o0, o1, 0, lo); put(o0, o1, hi, h); u = o1; }
+      put(u, a1, 0, h);
+    }
+    const DOOR = (c, w) => [c - w / 2, c + w / 2, 0, 2.35], WIN = (c, w, lo, hi) => [c - w / 2, c + w / 2, lo || 1.0, hi || 2.1];
+    // begehbares Haus: Boden, vier Wände mit Tür (Seite front) und Fenstern, Decke, gestuftes Satteldach
+    function house(x0, z0, x1, z1, y, front, col, roof, o) {
+      o = o || {};
+      const h = o.h || 3.2, th = 0.3, mx = (x0 + x1) / 2, mz = (z0 + z1) / 2;
+      B(x0, z0, x1, z1, y - 0.6, y + 0.1, C.floor, M.wood);
+      const ops = (side, a0, a1) => {
+        const r = [], len = a1 - a0, mid = (a0 + a1) / 2 + (side === front ? (o.doorOff || 0) : 0);
+        if (side === front || side === o.back) r.push(DOOR(mid, side === front ? 1.5 : 1.2));
+        for (const p of [a0 + len * 0.22, a1 - len * 0.22]) if (!(r.length && Math.abs(p - mid) < 1.8) && len > 4) r.push(WIN(p, 1.3));
+        return r;
+      };
+      wall('x', x0, x1, z0 + th / 2, y + 0.1, h, th, col, M.plaster, ops('n', x0, x1));
+      wall('x', x0, x1, z1 - th / 2, y + 0.1, h, th, col, M.plaster, ops('s', x0, x1));
+      wall('z', z0 + th, z1 - th, x0 + th / 2, y + 0.1, h, th, col, M.plaster, ops('w', z0 + th, z1 - th));
+      wall('z', z0 + th, z1 - th, x1 - th / 2, y + 0.1, h, th, col, M.plaster, ops('e', z0 + th, z1 - th));
+      const top = y + 0.1 + h;
+      B(x0 - 0.35, z0 - 0.35, x1 + 0.35, z1 + 0.35, top, top + 0.25, roof, M.roof);
+      if (o.flat) { for (const [a, b, c2, d] of [[x0 - 0.35, z0 - 0.35, x1 + 0.35, z0 - 0.1], [x0 - 0.35, z1 + 0.1, x1 + 0.35, z1 + 0.35], [x0 - 0.35, z0, x0 - 0.1, z1], [x1 + 0.1, z0, x1 + 0.35, z1]]) B(a, b, c2, d, top + 0.25, top + 0.75, col, M.plaster); return; }
+      const alongX = (x1 - x0) >= (z1 - z0), span = (alongX ? z1 - z0 : x1 - x0) + 0.7;
+      for (let i = 1; i <= 4; i++) {
+        const k = span * (1 - i * 0.21) / 2, yy = top + 0.25 + (i - 1) * 0.45;
+        if (alongX) D(x0 - 0.35, mz - k, x1 + 0.35, mz + k, yy, yy + 0.45, roof, M.roof); else D(mx - k, z0 - 0.35, mx + k, z1 + 0.35, yy, yy + 0.45, roof, M.roof);
+      }
+      if (o.chimney) D(x1 - 1.6, mz - 0.4, x1 - 0.8, mz + 0.4, top, top + 2.6, C.stone, M.brick);
+    }
+    const hb = (x0, z0, x1, z1, y0, y1) => { hide(true); B(x0, z0, x1, z1, y0, y1, C.wood, M.wood); hide(false); };
+    const furn = (m, x, z, ry, f, y, coll) => { Q(m, x, z, ry, f, { y }); if (coll) hb(x - coll[0], z - coll[1], x + coll[0], z + coll[1], y, y + coll[2]); };
+    function plant(m, x, z, ry, h, cw) {
+      const y = H(x, z) - 0.25;
+      hide(true); B(x - cw, z - cw, x + cw, z + cw, y, y + Math.min(4, h * 0.6), C.green, M.plain); hide(false);
+      Q(m, x, z, ry, h, { org: true, y });
+    }
+    // Treppe: Stufen in Richtung (dx, dz) (Einheitsachse), Breite w quer dazu, n Stufen à rise/run, massiv bis zum Boden y
+    function stairs(x, z, dx, dz, w, y, n, rise, run, col, m) {
+      for (let i = 0; i < n; i++) {
+        const a = i * run, b = (i + 1) * run, top = y + rise * (i + 1);
+        if (dx) B(x + dx * a, z - w / 2, x + dx * b, z + w / 2, y, top, col, m); else B(x - w / 2, z + dz * a, x + w / 2, z + dz * b, y, top, col, m);
+      }
+    }
+    // Container (6,1 x 2,6 x 2,4), längs x oder z; Kasten mit Rippen an der Stirnseite
+    function container(x, z, alongX, lvl, y, col) {
+      const L = 3.05, Wd = 1.22, yy = y + lvl * 2.6;
+      if (alongX) { B(x - L, z - Wd, x + L, z + Wd, yy, yy + 2.6, col, M.metal); D(x + L, z - Wd + 0.1, x + L + 0.04, z + Wd - 0.1, yy + 0.1, yy + 2.5, [col[0] * 0.7, col[1] * 0.7, col[2] * 0.7], M.metal); }
+      else { B(x - Wd, z - L, x + Wd, z + L, yy, yy + 2.6, col, M.metal); D(x - Wd + 0.1, z + L, x + Wd - 0.1, z + L + 0.04, yy + 0.1, yy + 2.5, [col[0] * 0.7, col[1] * 0.7, col[2] * 0.7], M.metal); }
+    }
+    // Maschendrahtzaun entlang einer Achse mit Lücken (Toren); Kollision unsichtbar, Pfosten und Drähte als Deko
+    function fence(ax, a0, a1, c, y, gaps) {
+      let u = a0; const segs = [];
+      for (const [g0, g1] of (gaps || []).slice().sort((p, q) => p[0] - q[0])) { segs.push([u, g0]); u = g1; }
+      segs.push([u, a1]);
+      for (const [s0, s1] of segs) {
+        if (s1 - s0 < 0.1) continue;
+        if (ax === 'x') W(s0, c - 0.08, s1, c + 0.08, y, y + 2.6); else W(c - 0.08, s0, c + 0.08, s1, y, y + 2.6);
+        const n = Math.max(1, Math.round((s1 - s0) / 3));
+        for (let i = 0; i <= n; i++) { const p = s0 + (s1 - s0) * i / n; if (ax === 'x') D(p - 0.06, c - 0.06, p + 0.06, c + 0.06, y, y + 2.6, C.metalD, M.metal); else D(c - 0.06, p - 0.06, c + 0.06, p + 0.06, y, y + 2.6, C.metalD, M.metal); }
+        for (const ry of [0.15, 1.3, 2.5]) { if (ax === 'x') D(s0, c - 0.025, s1, c + 0.025, y + ry, y + ry + 0.05, C.metal, M.metal); else D(c - 0.025, s0, c + 0.025, s1, y + ry, y + ry + 0.05, C.metal, M.metal); }
+        const m = Math.round((s1 - s0) / 0.6);
+        for (let i = 0; i < m; i++) { const p = s0 + (s1 - s0) * (i + 0.5) / m; if (ax === 'x') D(p - 0.012, c - 0.012, p + 0.012, c + 0.012, y + 0.15, y + 2.5, C.metal, M.metal); else D(c - 0.012, p - 0.012, c + 0.012, p + 0.012, y + 0.15, y + 2.5, C.metal, M.metal); }
+      }
+    }
+    const sandbags = (x0, z0, x1, z1, y, h) => B(x0, z0, x1, z1, y, y + (h || 1.05), C.tan, M.sand);
+    function vehicle(m, x, z, ry, y, len, hgt) {
+      const along = Math.abs(Math.sin(ry)) < 0.5; // Fahrzeug längs z?
+      hide(true); if (along) B(x - 1.05, z - len / 2, x + 1.05, z + len / 2, y, y + hgt, C.metal, M.paint); else B(x - len / 2, z - 1.05, x + len / 2, z + 1.05, y, y + hgt, C.metal, M.paint); hide(false);
+      Q(m, x, z, ry, [2.1, null, len], { y });
+    }
+
+    // ---------------------------------------------------------------- Dorf (C)
+    {
+      const y = 1.0;
+      B(-10, -42, 10, -22, y - 0.3, y + 0.08, C.stoneL, M.tiles);                                   // Dorfplatz
+      B(-1.6, -33.6, 1.6, -30.4, y, y + 0.7, C.stone, M.stone); B(-0.35, -32.35, 0.35, -31.65, y + 0.7, y + 2.2, C.stone, M.stone); // Brunnen
+      D(-1.3, -33.3, 1.3, -30.7, y + 0.7, y + 0.72, C.water, M.glass);
+      for (const [x, z] of [[-7, -40], [7, -40], [-7, -24], [7, -24]]) { B(x - 1, z - 0.3, x + 1, z + 0.3, y, y + 0.5, C.wood, M.wood); }
+      // Nordseite
+      house(-34, -56, -22, -46, y, 's', C.plaster, C.roof, { back: 'n', chimney: true });
+      furn('fu:table', -30, -51, 0, [1.4, 0.8, 0.9], y + 0.1, [0.7, 0.45, 0.8]); furn('fu:chair', -30, -52, 0, 1.0, y + 0.1); furn('fu:bookcaseOpen', -33.4, -50, Math.PI / 2, [1.2, 1.9, 0.4], y + 0.1, [0.2, 0.6, 1.9]);
+      furn('fu:bedDouble', -24.2, -53.5, -Math.PI / 2, [1.6, 0.6, 2.1], y + 0.1, [1.05, 0.8, 0.6]);
+      // Kirche mit Turm
+      {
+        const x0 = -6, x1 = 6, z0 = -58, z1 = -44, hh = 6.5;
+        B(x0, z0, x1, z1, y - 0.6, y + 0.1, C.stone, M.stone);
+        wall('x', x0, x1, z1 - 0.2, y + 0.1, hh, 0.4, C.plaster4, M.plaster, [DOOR(0, 2.2), WIN(-3.6, 1, 2.2, 4.8), WIN(3.6, 1, 2.2, 4.8)]);
+        wall('x', x0, x1, z0 + 0.2, y + 0.1, hh, 0.4, C.plaster4, M.plaster, [WIN(-3.6, 1, 2.2, 4.8), WIN(3.6, 1, 2.2, 4.8)]);
+        for (const xx of [x0 + 0.2, x1 - 0.2]) wall('z', z0 + 0.4, z1 - 0.4, xx, y + 0.1, hh, 0.4, C.plaster4, M.plaster, [WIN(-54.5, 1.1, 2.2, 4.8), WIN(-50.5, 1.1, 2.2, 4.8), WIN(-47, 1.1, 2.2, 4.8)]);
+        B(x0 - 0.4, z0 - 0.4, x1 + 0.4, z1 + 0.4, y + 0.1 + hh, y + 0.4 + hh, C.roof2, M.roof);
+        for (let i = 1; i <= 5; i++) { const k = 6.8 * (1 - i * 0.18), yy = y + 0.4 + hh + (i - 1) * 0.6; D(-k, z0 - 0.4, k, z1 + 0.4, yy, yy + 0.6, C.roof2, M.roof); }
+        for (let r = 0; r < 4; r++) { const zz = -55.5 + r * 2.6; B(-4.8, zz, -1.2, zz + 0.6, y + 0.1, y + 0.55, C.wood2, M.wood); B(1.2, zz, 4.8, zz + 0.6, y + 0.1, y + 0.55, C.wood2, M.wood); }
+        B(-1.6, -57.4, 1.6, -56.4, y + 0.1, y + 1.2, C.stone, M.stone);                               // Altar
+        B(-2.6, -63, 2.6, -57.8, y - 0.6, y + 17, C.plaster4, M.plaster);                            // Turm
+        for (const [a, b, c2, d] of [[-2.65, -61.6, -2.6, -59.2], [2.6, -61.6, 2.65, -59.2]]) D(a, b, c2, d, y + 12.5, y + 15, C.metalD, M.metal);
+        D(-1.2, -63.05, 1.2, -63, y + 12.5, y + 15, C.metalD, M.metal); D(-0.7, -63.08, 0.7, -63.04, y + 9.2, y + 10.6, C.white, M.paint);
+        for (let i = 0; i < 6; i++) { const k = 2.8 - i * 0.45; D(-k, -60.4 - k, k, -60.4 + k, y + 17 + i * 1.1, y + 18.1 + i * 1.1, C.roof2, M.roof); }
+      }
+      house(8, -56, 20, -45, y, 's', C.plaster3, C.roof, { back: 'n' });
+      furn('fu:kitchenCabinet', 9, -55.2, 0, [0.8, 0.9, 0.7], y + 0.1, [0.4, 0.35, 0.9]); furn('fu:kitchenStove', 9.85, -55.2, 0, [0.85, 0.9, 0.7], y + 0.1, [0.42, 0.35, 0.9]);
+      furn('fu:tableRound', 15, -50, 0, [1.2, 0.8, 1.2], y + 0.1, [0.6, 0.6, 0.8]); furn('fu:chair', 15, -51.1, 0, 1.0, y + 0.1); furn('fu:loungeSofa', 19.2, -49, -Math.PI / 2, [2.1, 0.9, 0.85], y + 0.1, [0.42, 1.05, 0.9]);
+      // Kenney-Häuser (nicht begehbar)
+      const kh = (k, x, z, ry, sc, v) => { const d = KD[k], w = d[0] * sc, dp = d[2] * sc, rot = Math.abs(Math.sin(ry)) > 0.5; hide(true); if (rot) B(x - dp / 2, z - w / 2, x + dp / 2, z + w / 2, y, y + d[1] * sc, C.plaster2, M.plaster); else B(x - w / 2, z - dp / 2, x + w / 2, z + dp / 2, y, y + d[1] * sc, C.plaster2, M.plaster); hide(false); K.P(k, x, z, ry, [sc, sc, sc], v, { y }); };
+      kh('c', 29, -51, 0, 7.6, 1); kh('e', -28, -14, Math.PI, 6.6, 2); kh('a', 28, -13, Math.PI, 7.8, 0); kh('h', -14.5, -51.5, 0, 7.0, 2);
+      // Südseite: zwei Häuser, Scheune
+      house(-18, -20, -7, -9, y, 'n', C.plaster2, C.roof, { back: 's', chimney: true });
+      furn('fu:table', -12.5, -15, 0, [1.6, 0.8, 1.0], y + 0.1, [0.8, 0.5, 0.8]); furn('fu:chair', -12.5, -16.1, 0, 1.0, y + 0.1); furn('fu:chair', -12.5, -13.9, Math.PI, 1.0, y + 0.1);
+      furn('fu:kitchenFridgeLarge', -17.3, -10.2, Math.PI, [1, 1.8, 0.8], y + 0.1, [0.5, 0.4, 1.8]);
+      house(7, -20, 17, -9, y, 'n', C.plaster4, C.roof2, { back: 'w' });
+      furn('fu:bedDouble', 14.5, -12.5, Math.PI, [1.6, 0.6, 2.1], y + 0.1, [0.8, 1.05, 0.6]); furn('fu:cabinetTelevision', 8, -14.5, Math.PI / 2, [1.6, 0.62, 0.5], y + 0.1, [0.25, 0.8, 0.62]);
+      {
+        const x0 = 21, x1 = 35, z0 = -24, z1 = -10, hh = 5;                                            // Scheune, offen nach Westen
+        B(x0, z0, x1, z1, y - 0.4, y + 0.05, C.wood2, M.wood);
+        wall('x', x0, x1, z0 + 0.15, y, hh, 0.3, C.wood, M.wood, [WIN(28, 2, 2.5, 3.8)]); wall('x', x0, x1, z1 - 0.15, y, hh, 0.3, C.wood, M.wood, [DOOR(28, 2)]);
+        wall('z', z0 + 0.3, z1 - 0.3, x1 - 0.15, y, hh, 0.3, C.wood, M.wood);
+        wall('z', z0 + 0.3, z1 - 0.3, x0 + 0.15, y, hh, 0.3, C.wood, M.wood, [[-21, -13, 0, 4]]);
+        B(x0 - 0.4, z0 - 0.4, x1 + 0.4, z1 + 0.4, y + hh, y + hh + 0.25, C.roof2, M.roof);
+        for (let i = 1; i <= 4; i++) { const k = 7.6 * (1 - i * 0.21); D(x0 - 0.4, (z0 + z1) / 2 - k, x1 + 0.4, (z0 + z1) / 2 + k, y + hh + 0.25 + (i - 1) * 0.5, y + hh + 0.75 + (i - 1) * 0.5, C.roof2, M.roof); }
+        for (const [x, z, l] of [[31, -21, 0], [32.4, -21, 0], [31.7, -21, 1], [33, -15, 0], [24, -22, 0]]) B(x - 0.6, z - 0.7, x + 0.6, z + 0.7, y + l * 1.2, y + 1.2 + l * 1.2, C.hay, M.wood);
+      }
+      // Gartenzäune (niedrig, überspringbar)
+      for (const [x0, z0, x1, z1] of [[-36, -44, -20, -43.7], [-36, -8, -20, -7.7], [18, -8, 36, -7.7], [-20, -8, -19.7, -3], [36, -44, 36.3, -26]]) B(x0, z0, x1, z1, y, y + 0.95, C.wood, M.wood);
+      // Bäume, Autos, Laternen
+      for (const [m, x, z, h] of [['nt:CommonTree_3', -30, -40, 6], ['nt:BirchTree_2', -22, -6, 7], ['nt:CommonTree_4', 22, -40, 6], ['nt:BirchTree_1', 32, -28, 6.5], ['nt:CommonTree_3', -33, -26, 6], ['nt:CommonTree_4', 13, -4, 5.5]]) plant(m, x, z, x * 0.3, h, 0.25);
+      vehicle('kk:car_sedan', -24, -36.5, Math.PI / 2, y, 4.4, 1.45); vehicle('kk:car_stationwagon', 18, -37, -Math.PI / 2, y, 4.4, 1.5); vehicle('zv:Vehicle_Pickup', 4, -8, 0.05, y, 5.0, 1.9);
+      for (const [x, z] of [[-20, -38.8], [20, -38.8], [-3.5, -20], [3.5, -60]]) Q('zk:StreetLights', x, z, z > -30 ? 0 : Math.PI, 5.6, { org: true, y });
+      furn('zk:Barrel', -19, -22, 0.4, [0.7, 1.05, 0.7], y, [0.35, 0.35, 1.05]); furn('zk:Pallet', 36, -9, 0.2, [0.9, null, 1.2], y);
+    }
+
+    // ---------------------------------------------------------- Stützpunkte (A, E)
+    function base(sx) {
+      const y = 2.5, X = x => x * sx, b = (x0, z0, x1, z1, y0, y1, c, m) => B(X(x0), z0, X(x1), z1, y0, y1, c, m), d = (x0, z0, x1, z1, y0, y1, c, m) => D(X(x0), z0, X(x1), z1, y0, y1, c, m);
+      const q = (m, x, z, ry, f, o) => Q(m, X(x), z, sx > 0 ? ry : -ry, f, o);
+      // Zaun mit Toren: zum Dorf (innen), nach Süden, kleiner Durchgang im Norden
+      const xi = X(72), xo = X(110);
+      fence('z', -64, -26, xi, y, [[-46, -38]]); fence('z', -64, -26, xo, y);
+      fence('x', Math.min(xi, xo), Math.max(xi, xo), -64, y, [[Math.min(X(88), X(91)), Math.max(X(88), X(91))]]);
+      fence('x', Math.min(xi, xo), Math.max(xi, xo), -26, y, [[Math.min(X(86), X(95)), Math.max(X(86), X(95))]]);
+      // Hubschrauberlandeplatz (Punkt)
+      d(84, -51, 96, -39, y, y + 0.05, C.concrete, M.concrete);
+      d(87.5, -48, 88.3, -42, y + 0.05, y + 0.07, C.white, M.paint); d(91.7, -48, 92.5, -42, y + 0.05, y + 0.07, C.white, M.paint); d(88.3, -45.4, 91.7, -44.6, y + 0.05, y + 0.07, C.white, M.paint);
+      // Sandsack-Nester am Landeplatz
+      for (const [x0, z0, x1, z1] of [[80, -54, 83, -53.2], [80, -54, 80.8, -50], [97, -36.8, 100, -36], [99.2, -40, 100, -36], [83, -36.8, 86, -36], [94, -54, 97, -53.2]]) b(x0, z0, x1, z1, y, y + 1.05, C.tan, M.sand);
+      // Mannschaftsunterkunft (begehbar, Flachdach)
+      house(X(96) < X(108) ? X(96) : X(108), -63, X(96) < X(108) ? X(108) : X(96), -55, y, 's', C.olive, C.olive2, { flat: true, back: sx > 0 ? 'e' : 'w' });
+      for (let i = 0; i < 3; i++) { const xx = 98.5 + i * 3.5; b(xx - 0.5, -62.3, xx + 0.5, -60.3, y + 0.1, y + 0.6, C.olive2, M.wood); b(xx - 0.5, -62.3, xx + 0.5, -60.3, y + 1.5, y + 1.6, C.olive2, M.wood); }
+      // Halle/Garage, offen zum Hof (Süden)
+      {
+        const x0 = 74, x1 = 88, z0 = -64, z1 = -54, hh = 6;
+        b(x0, z0, x1, z0 + 0.4, y, y + hh, C.metal, M.metal); b(x0, z0, x0 + 0.4, z1, y, y + hh, C.metal, M.metal); b(x1 - 0.4, z0, x1, z1, y, y + hh, C.metal, M.metal);
+        b(x0 - 0.3, z0 - 0.3, x1 + 0.3, z1 + 0.3, y + hh, y + hh + 0.35, C.metalD, M.metal);
+        q('zv:Vehicle_Truck', 81, -59, 0.02, [2.4, null, 6.0], { y }); hide(true); b(79.8, -62, 82.2, -56, y, y + 2.6, C.metal, M.paint); hide(false);
+        for (const [x, z] of [[76, -62.5], [77.2, -62.5], [76.6, -61.4]]) { q('zk:Barrel', x, z, x, [0.7, 1.05, 0.7], { y }); hide(true); b(x - 0.35, z - 0.35, x + 0.35, z + 0.35, y, y + 1.05, C.metal, M.metal); hide(false); }
+      }
+      // Kommandoposten mit Dachterrasse (Treppe außen)
+      {
+        house(X(98) < X(106) ? X(98) : X(106), -36, X(98) < X(106) ? X(106) : X(98), -28, y, sx > 0 ? 'w' : 'e', C.olive, C.olive2, { flat: true, h: 3.3 });
+        stairs(X(106.3), -36, 0, 1, 1.4, y, 9, 0.405, 0.85, C.concrete, M.concrete);
+        furn('fu:computerScreen', X(101), -35.4, 0, [0.6, 0.45, 0.2], y + 0.95); hide(true); b(99.5, -35.9, 102.5, -34.9, y + 0.1, y + 0.9, C.wood, M.wood); hide(false); b(99.5, -35.9, 102.5, -34.9, y + 0.8, y + 0.95, C.wood2, M.wood);
+        b(99, -35.8, 100, -34.8, y + 3.65, y + 4.6, C.tan, M.sand); b(103.5, -29.2, 105.5, -28.4, y + 3.65, y + 4.6, C.tan, M.sand);
+      }
+      // Wachtürme (Treppe, Plattform, Brüstung, Dach)
+      for (const [tx, tz, sd] of [[75, -29, 1], [107, -61, -1]]) {
+        const py = y + 4.4;
+        for (const [ox, oz] of [[-1.5, -1.5], [1.2, -1.5], [-1.5, 1.2], [1.2, 1.2]]) b(tx + ox, tz + oz, tx + ox + 0.3, tz + oz + 0.3, y, py, C.wood2, M.wood);
+        b(tx - 1.6, tz - 1.6, tx + 1.6, tz + 1.6, py, py + 0.2, C.wood, M.wood);
+        b(tx - 1.6, tz - 1.6, tx + 1.6, tz - 1.45, py + 0.2, py + 1.1, C.wood, M.wood); b(tx - 1.6, tz + 1.45, tx + 1.6, tz + 1.6, py + 0.2, py + 1.1, C.wood, M.wood);
+        b(tx - 1.6 * sd, tz - 1.45, tx - 1.45 * sd, tz + 1.45, py + 0.2, py + 1.1, C.wood, M.wood);
+        for (const [ox, oz] of [[-1.55, -1.55], [1.4, -1.55], [-1.55, 1.4], [1.4, 1.4]]) d(tx + ox, tz + oz, tx + ox + 0.15, tz + oz + 0.15, py + 1.1, py + 2.6, C.wood2, M.wood);
+        d(tx - 2, tz - 2, tx + 2, tz + 2, py + 2.6, py + 2.85, C.olive2, M.wood);
+        stairs(X(tx + 1.6 * sd + (sd > 0 ? 0 : 0)), tz, sd * sx, 0, 1.2, y, 11, 0.4, 0.5, C.wood2, M.wood);
+      }
+      // HESCO-Sperren und Container im Hof
+      for (let i = 0; i < 6; i++) b(76 + i * 1.1, -47.5, 77 + i * 1.1, -46.5, y, y + 1.4, C.sand, M.sand);
+      for (let i = 0; i < 5; i++) b(102, -50 + i * 1.1, 103, -49 + i * 1.1, y, y + 1.4, C.sand, M.sand);
+      container(X(80), -32, true, 0, y, C.olive); container(X(108), -46, false, 0, y, C.olive2); container(X(108), -46, false, 1, y, C.olive);
+      // Funkmast, Wasserturm
+      b(110 - 1.5, -27.5, 110 - 1.1, -27.1, y, y + 16, C.metalD, M.metal); d(108.3, -27.5, 108.9, -27.1, y + 15, y + 15.3, C.red, M.paint);
+      q('zk:WaterTower', 74.5, -50, 0.3, 8.5, { y }); hide(true); b(73.2, -51.3, 75.8, -48.7, y, y + 5, C.metal, M.metal); hide(false);
+      q('zv:Vehicle_Pickup', 93, -30, Math.PI / 2, [2.0, null, 4.6], { y }); hide(true); b(90.7, -31, 95.3, -29, y, y + 1.8, C.metal, M.paint); hide(false);
+    }
+    base(-1); base(1);
+
+    // --------------------------------------------------------- Lager (Teamstart)
+    function camp(sx, col) {
+      const y = 1.2, X = x => x * sx, b = (x0, z0, x1, z1, y0, y1, c, m) => B(X(x0), z0, X(x1), z1, y0, y1, c, m), d = (x0, z0, x1, z1, y0, y1, c, m) => D(X(x0), z0, X(x1), z1, y0, y1, c, m);
+      // Zelte
+      for (const [x, z] of [[108, 4], [108, 21]]) {
+        b(x - 3, z - 2, x + 3, z - 1.85, y, y + 2.2, C.olive, M.wood); b(x - 3, z + 1.85, x + 3, z + 2, y, y + 2.2, C.olive, M.wood); b(X(x) < X(x + 3) ? x + 2.85 : x + 2.85, z - 2, x + 3, z + 2, y, y + 2.2, C.olive, M.wood);
+        for (let i = 0; i < 3; i++) d(x - 3.1, z - 2.1 + i * 0.6, x + 3.1, z + 2.1 - i * 0.6, y + 2.2 + i * 0.35, y + 2.55 + i * 0.35, C.olive2, M.wood);
+        b(x - 3, z - 2, x + 3, z + 2, y + 2.2, y + 2.3, C.olive2, M.wood);
+      }
+      // Fahnenmast in Teamfarbe, Parkplätze für spätere Fahrzeuge
+      b(100.5, 12.3, 100.8, 12.6, y, y + 9, C.metal, M.metal); d(100.8, 12.4, 103.2, 12.5, y + 7.4, y + 8.9, col, M.paint);
+      for (let i = 0; i < 4; i++) d(104 - 0.1, 8 + i * 3.6, 112, 8.15 + i * 3.6, y + 0.01, y + 0.03, C.white, M.paint);
+      for (const [x0, z0, x1, z1] of [[97, 2, 100, 2.8], [97, 23.2, 100, 24], [96.5, 9, 97.3, 15]]) b(x0, z0, x1, z1, y, y + 1.05, C.tan, M.sand);
+      for (const [x, z] of [[102, 3.5], [103.2, 3.5], [102.6, 22.5]]) { b(x - 0.5, z - 0.4, x + 0.5, z + 0.4, y, y + 0.7, C.olive2, M.wood); }
+    }
+    camp(1, C.blue); camp(-1, C.red);
+
+    // ------------------------------------------------------------- Bahnhof (B)
+    {
+      const y = 0.6;
+      // Empfangsgebäude mit Uhrturm (Türen zur Straße und zum Bahnsteig)
+      house(-64, 40, -36, 48, y, 'n', C.plaster2, C.roof, { back: 's', h: 4.2 });
+      for (let i = 0; i < 4; i++) B(-60 + i * 5, 44, -57 + i * 5, 44.6, y + 0.1, y + 0.55, C.wood2, M.wood);
+      B(-41, 41, -38, 42.6, y + 0.1, y + 1.15, C.wood, M.wood);                                       // Schalter
+      B(-52.5, 40.2, -47.5, 44.2, y + 4.55, y + 12, C.plaster2, M.plaster);
+      D(-51, 40.12, -49, 40.17, y + 9.5, y + 11.5, C.white, M.paint); D(-50.1, 40.07, -49.9, 40.12, y + 10.1, y + 11.1, C.metalD, M.metal);
+      for (let i = 0; i < 4; i++) { const k = 2.8 - i * 0.6; D(-50 - k, 42.2 - k, -50 + k, 42.2 + k, y + 12 + i * 0.7, y + 12.7 + i * 0.7, C.roof, M.roof); }
+      // Bahnsteig mit Dach
+      B(-78, 48.4, -22, 54, y, y + 0.42, C.stoneL, M.stone);
+      D(-78, 53.7, -22, 54.02, y + 0.42, y + 0.44, C.yellow, M.paint);
+      for (let x = -72; x <= -28; x += 8) B(x - 0.15, 50.9, x + 0.15, 51.2, y + 0.42, y + 4.2, C.metalD, M.metal);
+      D(-74, 49.2, -26, 53.2, y + 4.2, y + 4.45, C.metal, M.metal);
+      for (const x of [-66, -56, -44, -34]) B(x - 0.9, 49.4, x + 0.9, 49.9, y + 0.42, y + 0.9, C.wood2, M.wood);
+      // zweiter Bahnsteig mit Wartehäuschen, Gepäckwagen und Kisten als Deckung
+      B(-74, 62.8, -26, 66, y, y + 0.42, C.stoneL, M.stone); D(-74, 62.8, -26, 63.02, y + 0.42, y + 0.44, C.yellow, M.paint);
+      B(-55, 65.3, -45, 65.6, y + 0.42, y + 2.8, C.glass, M.glass); B(-55, 63.6, -54.7, 65.6, y + 0.42, y + 2.8, C.metal, M.metal); B(-45.3, 63.6, -45, 65.6, y + 0.42, y + 2.8, C.metal, M.metal);
+      D(-55.3, 63.3, -44.7, 65.9, y + 2.8, y + 3.0, C.metalD, M.metal); B(-53.5, 64.6, -46.5, 65.2, y + 0.42, y + 0.9, C.wood2, M.wood);
+      for (const [x, z] of [[-61, 51.8], [-39, 51.2]]) { B(x - 1, z - 0.6, x + 1, z + 0.6, y + 0.42, y + 1.3, C.metalD, M.metal); B(x - 0.8, z - 0.5, x + 0.8, z + 0.5, y + 1.3, y + 1.9, C.wood, M.wood); }
+      for (const [x, z, l] of [[-66, 64.4, 0], [-64.8, 64.4, 0], [-65.4, 64.4, 1], [-34, 64.6, 0]]) B(x - 0.6, z - 0.6, x + 0.6, z + 0.6, y + 0.42 + l * 1.2, y + 1.62 + l * 1.2, C.wood, M.wood);
+      // Stellwerk (zwei Etagen, Treppe außen)
+      house(-30, 40, -23, 46, y, 'w', C.plaster, C.roof2, { flat: true, h: 3.2 });
+      stairs(-22.6, 46, 0, -1, 1.3, y, 9, 0.4, 0.62, C.concrete, M.concrete);
+      Q('zk:WaterTower', -74, 42, 0.8, 9, { y }); hide(true); B(-75.3, 40.7, -72.7, 43.3, y, y + 5, C.metal, M.metal); hide(false);
+      for (const [x, z] of [[-62, 37.6], [-38, 37.6]]) Q('zk:StreetLights', x, z, Math.PI, 5.6, { org: true, y });
+      vehicle('kk:car_taxi', -46, 37.2, Math.PI / 2, y, 4.4, 1.45);
+    }
+    // Gleise über die ganze Karte bis in den Hafen
+    for (const zc of [57, 61]) {
+      D(-200, zc - 0.78, 78, zc - 0.7, 0.6, 0.78, C.rail, M.metal); D(-200, zc + 0.7, 78, zc + 0.78, 0.6, 0.78, C.rail, M.metal);
+      for (let x = -150; x < 78; x += 1.2) D(x, zc - 1.25, x + 0.35, zc + 1.25, 0.58, 0.66, C.sleeper, M.wood);
+    }
+    // Güterzug auf Gleis 2 (zwischen Bahnhof und Hafen) und ein alter Waggon im Westen
+    function wagon(x0, x1, zc, col, kind) {
+      const y = 0.6, top = kind === 'flat' ? y + 1.6 : y + 4.3;
+      B(x0, zc - 1.45, x1, zc + 1.45, y + 0.6, top, col, M.metal);
+      D(x0 + 0.4, zc - 1.2, x1 - 0.4, zc + 1.2, y, y + 0.6, C.metalD, M.metal);
+      hide(true); B(x0 + 0.4, zc - 1.2, x1 - 0.4, zc + 1.2, y, y + 0.6, C.metalD, M.metal); hide(false);
+      if (kind === 'loco') { B(x0 + 0.5, zc - 1.3, x0 + 4, zc + 1.3, top, top + 0.8, col, M.metal); D(x0 - 0.02, zc - 0.9, x0, zc + 0.9, y + 2.6, y + 3.6, C.glass, M.glass); }
+      if (kind === 'flat') container((x0 + x1) / 2, zc, true, 0, y + 1.6, CONT[3]);
+      if (kind === 'box') for (const s of [-1, 1]) D((x0 + x1) / 2 - 1.2, zc + s * 1.46, (x0 + x1) / 2 + 1.2, zc + s * 1.48, y + 1, y + 3.6, [col[0] * 0.7, col[1] * 0.7, col[2] * 0.7], M.metal);
+    }
+    wagon(-17, -4, 61, C.train, 'loco'); wagon(-3, 10, 61, C.train2, 'box'); wagon(11, 24, 61, C.metalD, 'flat'); wagon(25, 38, 61, C.train2, 'box');
+    wagon(-100, -88, 57, C.metal, 'box');
+
+    // ---------------------------------------------------------------- Hafen (D)
+    {
+      const y = 0.6;
+      B(14, 72.4, 200, 73.6, -6, y, C.concrete, M.concrete);                                         // Kaimauer
+      W(14, 72.5, 200, 73.3, y, y + 2.0);                                                              // Absturzsicherung
+      for (let x = 18; x < 112; x += 8) { B(x - 0.3, 72.6, x + 0.3, 73.2, y, y + 0.6, C.metalD, M.metal); }
+      // Lagerhalle (begehbar, großes Tor nach Süden)
+      {
+        const x0 = 18, x1 = 40, z0 = 38, z1 = 50, hh = 7;
+        B(x0, z0, x1, z1, y - 0.4, y + 0.05, C.concrete, M.concrete);
+        wall('x', x0, x1, z0 + 0.2, y, hh, 0.4, C.metal, M.metal, [DOOR(24, 1.6), WIN(31, 6, 4.2, 5.4)]);
+        wall('x', x0, x1, z1 - 0.2, y, hh, 0.4, C.metal, M.metal, [[26, 34, 0, 4.5]]);
+        wall('z', z0 + 0.4, z1 - 0.4, x0 + 0.2, y, hh, 0.4, C.metal, M.metal, [DOOR(44, 1.6)]);
+        wall('z', z0 + 0.4, z1 - 0.4, x1 - 0.2, y, hh, 0.4, C.metal, M.metal, [DOOR(45, 1.6)]);
+        B(x0 - 0.3, z0 - 0.3, x1 + 0.3, z1 + 0.3, y + hh, y + hh + 0.4, C.metalD, M.metal);
+        for (const [x, z, l] of [[21, 41, 0], [21, 41, 1], [22.4, 41, 0], [36, 41, 0], [36, 42.4, 0], [36, 41, 1], [28, 44, 0]]) B(x - 0.6, z - 0.6, x + 0.6, z + 0.6, y + l * 1.2, y + 1.2 + l * 1.2, C.wood, M.wood);
+        for (let i = 0; i < 3; i++) furn('zk:Pallet', 32 + i * 1.3, 47.5, 0.1, [0.9, null, 1.2], y);
+      }
+      // Bürogebäude am Ostrand
+      house(102, 38, 112, 46, y, 'w', C.plaster3, C.roof2, { flat: true });
+      furn('fu:computerScreen', 107, 38.8, 0, [0.6, 0.45, 0.2], y + 0.9); hide(true); B(105.5, 38.4, 108.5, 39.4, y + 0.1, y + 0.9, C.wood, M.wood); hide(false); B(105.5, 38.4, 108.5, 39.4, y + 0.8, y + 0.9, C.wood2, M.wood);
+      // Containerlager: Reihen mit Gassen, Mitte (Punkt D) frei bis auf Deckung
+      const rnd = seeded(77), P0 = [62, 54];
+      for (const zc of [42.5, 45.1, 50.5, 53.1, 58.5, 61.1, 66.5, 69.1]) for (let xc = 47; xc < 104; xc += 6.8) {
+        if (Math.abs(xc - P0[0]) < 10 && Math.abs(zc - P0[1]) < 10) continue;
+        if (xc > 95 && zc < 47) continue;
+        if (rnd() < 0.12) continue;
+        const n = 1 + Math.floor(rnd() * (zc > 64 ? 2 : 3));
+        for (let l = 0; l < n; l++) container(xc, zc, true, l, y, CONT[Math.floor(rnd() * CONT.length)]);
+      }
+      container(58, 50.5, false, 0, y, CONT[1]); container(66, 57.5, false, 0, y, CONT[0]); container(62, 47, true, 0, y, CONT[2]);
+      for (const [x, z] of [[55.5, 58], [68.5, 50.5]]) { B(x - 0.6, z - 0.6, x + 0.6, z + 0.6, y, y + 1.2, C.wood, M.wood); }
+      Q('zk:Container_Red', 45, 47.8, 0, [6, 2.6, 2.4], { y }); hide(true); B(42, 46.6, 48, 49, y, y + 2.6, C.red, M.metal); hide(false);
+      Q('zk:Container_Green', 75, 64, Math.PI / 2, [6, 2.6, 2.4], { y }); hide(true); B(73.8, 61, 76.2, 67, y, y + 2.6, C.green, M.metal); hide(false);
+      // Portalkräne über der Kaikante
+      for (const cx of [52, 90]) {
+        for (const [ox, oz] of [[-5, 64], [4.2, 64], [-5, 71.2], [4.2, 71.2]]) B(cx + ox, oz, cx + ox + 0.8, oz + 0.8, y, y + 18, C.yellow, M.paint);
+        D(cx - 5.2, 63.8, cx + 5.2, 72.2, y + 18, y + 19.4, C.yellow, M.paint);
+        D(cx - 1, 58, cx + 1, 90, y + 19.4, y + 21, C.yellow, M.paint);
+        D(cx - 1.5, 66, cx + 1.5, 69, y + 15.8, y + 18, C.white, M.paint);
+        D(cx - 0.05, 80, cx + 0.05, 80.1, y + 8, y + 19.4, C.metalD, M.metal);
+      }
+      // Frachtschiff am Kai (über eine Gangway begehbar)
+      {
+        const dy = 3.2, z0 = 75.5, z1 = 89.5, x0 = 38, x1 = 102;
+        B(x0, z0, x1, z1, -5, dy, C.hull, M.metal);
+        D(x0, z0 - 0.02, x1, z0, -0.8, 0.6, C.hull2, M.metal); D(x0, z1, x1, z1 + 0.02, -0.8, 0.6, C.hull2, M.metal);
+        for (let i = 0; i < 4; i++) B(x1 + i * 2, z0 + 1.2 + i * 1.6, x1 + (i + 1) * 2, z1 - 1.2 - i * 1.6, -5, dy, C.hull, M.metal);
+        D(x0, z0, x1, z1, dy, dy + 0.02, C.metalD, M.metal);
+        // Reling (sichtbar) + Absturzsicherung (unsichtbar), Lücke an der Gangway
+        D(x0, z0, 66, z0 + 0.1, dy, dy + 1, C.white, M.paint); D(70, z0, x1, z0 + 0.1, dy, dy + 1, C.white, M.paint); D(x0, z1 - 0.1, x1, z1, dy, dy + 1, C.white, M.paint); D(x0, z0, x0 + 0.1, z1, dy, dy + 1, C.white, M.paint);
+        W(x0, z0, 66, z0 + 0.3, dy, dy + 2.2); W(70, z0, x1 + 8, z0 + 0.3, dy, dy + 2.2); W(x0, z1 - 0.3, x1 + 8, z1, dy, dy + 2.2); W(x0, z0, x0 + 0.3, z1, dy, dy + 2.2); W(x1 + 7.7, z0, x1 + 8, z1, dy, dy + 2.2);
+        // Brücke (Aufbau am Heck)
+        B(x0 + 1, z0 + 2, x0 + 9, z1 - 2, dy, dy + 9, C.white, M.plaster);
+        for (const yy of [dy + 2.2, dy + 5.2, dy + 8]) D(x0 + 9, z0 + 3, x0 + 9.02, z1 - 3, yy, yy + 0.9, C.glass, M.glass);
+        B(x0 + 3, (z0 + z1) / 2 - 0.4, x0 + 3.8, (z0 + z1) / 2 + 0.4, dy + 9, dy + 13, C.red, M.paint);
+        // Container an Deck
+        const rr = seeded(9);
+        for (let xc = 52; xc < 98; xc += 6.6) for (const zc of [78.6, 82.5, 86.4]) { if (rr() < 0.2) continue; const n = 1 + Math.floor(rr() * 2); for (let l = 0; l < n; l++) container(xc, zc, true, l, dy, CONT[Math.floor(rr() * CONT.length)]); }
+        // Gangway: Treppe am Kai hoch, Steg über das Wasser
+        stairs(60, 71, 1, 0, 2, y, 7, 0.372, 0.86, C.metal, M.metal);
+        B(66, 70, 70, 72, y, dy, C.metal, M.metal); B(66.5, 72, 69.5, 75.6, dy - 0.25, dy, C.metal, M.metal);
+        W(66.2, 72, 66.5, 75.6, dy, dy + 2); W(69.5, 72, 69.8, 75.6, dy, dy + 2);
+        D(66.5, 72, 66.6, 75.6, dy, dy + 1, C.white, M.paint); D(69.4, 72, 69.5, 75.6, dy, dy + 1, C.white, M.paint);
+      }
+      for (const [x, z] of [[30, 37.4], [50, 37.4], [80, 37.4]]) Q('zk:StreetLights', x, z, Math.PI, 5.6, { org: true, y });
+      vehicle('zv:Vehicle_Truck', 44, 39.5, Math.PI / 2, y, 6.0, 2.6);
+    }
+
+    // --------------------------------------------------- Waldstück und Bäume
+    {
+      const r = seeded(31), FT = [['nt:PineTree_1', 8], ['nt:PineTree_2', 9], ['nt:CommonTree_3', 7], ['nt:BirchTree_2', 8], ['nt:CommonTree_4', 7], ['nt:PineTree_1', 10]];
+      const pts = [];
+      for (let i = 0; i < 260 && pts.length < 64; i++) {
+        const x = -34 + r() * 68, z = -93 + r() * 31;
+        if (roadD(x, z) < 5 || Math.hypot(x - 4, z - 78 + 2) < 6) continue;
+        if (pts.some(p => Math.hypot(p[0] - x, p[1] - z) < 4.2)) continue;
+        pts.push([x, z]);
+      }
+      pts.forEach(([x, z], i) => { const [m, h] = FT[i % FT.length]; plant(m, x, z, r() * 6, h * (0.85 + r() * 0.3), 0.3); });
+      for (let i = 0; i < 26; i++) { const x = -34 + r() * 68, z = -92 + r() * 30; Q(i % 3 ? 'nt:Bush_1' : 'nt:Bush_2', x, z, r() * 6, 1.1, { y: H(x, z) - 0.1 }); }
+      for (const [x, z, ry] of [[-6, -70, 0.3], [10, -84, 1.2]]) { const yy = H(x, z) - 0.1; Q('nt:WoodLog', x, z, ry, [3.4, null, null], { y: yy }); hide(true); B(x - 1.7, z - 0.4, x + 1.7, z + 0.4, yy, yy + 0.6, C.wood, M.wood); hide(false); }
+      // Jägerhochsitz auf der Lichtung
+      { const x = 4, z = -76, yy = H(x, z); for (const [ox, oz] of [[-1, -1], [0.8, -1], [-1, 0.8], [0.8, 0.8]]) B(x + ox, z + oz, x + ox + 0.2, z + oz + 0.2, yy - 0.5, yy + 3.4, C.wood2, M.wood); B(x - 1.1, z - 1.1, x + 1.1, z + 1.1, yy + 3.4, yy + 3.6, C.wood, M.wood); B(x - 1.1, z - 1.1, x + 1.1, z - 0.95, yy + 3.6, yy + 4.4, C.wood, M.wood); stairs(x - 1.1, z, -1, 0, 0.9, yy - 0.3, 9, 0.41, 0.45, C.wood2, M.wood); }
+      // verstreute Bäume und Felsen auf den Hügeln
+      const loose = [[-52, 6], [-58, 20], [-44, 22], [52, 6], [58, 20], [44, 22], [-66, -78], [-56, -90], [-72, -88], [66, -78], [56, -90], [72, -88], [-104, -10], [104, -10], [-84, 26], [84, 26], [-46, -10], [46, -10], [-20, 18], [22, 16], [-60, -14], [60, -14], [-112, 34], [112, 32]];
+      loose.forEach(([x, z], i) => plant(FT[i % FT.length][0], x, z, i * 1.7, 7 + (i % 3), 0.3));
+      for (const [x, z, s] of [[-50, 12, 1.4], [50, 12, 1.4], [-60, -84, 1.8], [60, -84, 1.8], [-2, 22, 1.1], [-30, 30, 1.0], [30, 29, 1.0], [-88, -8, 1.2], [88, -8, 1.2]]) {
+        const yy = H(x, z) - 0.3; Q('nt:Rock_Moss_2', x, z, x, [s * 2.2, s * 1.4, s * 2], { y: yy }); hide(true); B(x - s * 0.8, z - s * 0.8, x + s * 0.8, z + s * 0.8, yy, yy + s * 1.2, C.stone, M.stone); hide(false);
+      }
+      // ferne Bäume hinter der Grenze (nur Kulisse)
+      for (let i = 0; i < 40; i++) { const a = r(), side = i % 3; const x = side === 0 ? -HX - 8 - r() * 30 : side === 1 ? HX + 8 + r() * 30 : -HX + a * 2 * HX, z = side === 2 ? -HZ - 8 - r() * 30 : -HZ + a * (HZ + 60); if (z > 60) continue; Q(FT[i % FT.length][0], x, z, r() * 6, 9 + r() * 4, { org: true, y: H(x, z) - 0.3, far: true }); }
+    }
+
+    // ------------------------------------------------------------ Grenzen, Meer
+    W(-HX - 1, -HZ - 1, HX + 1, -HZ, -10, 40); W(-HX - 1, -HZ, -HX, 90, -10, 40); W(HX, -HZ, HX + 1, 90, -10, 40);
+    W(-HX, 80, 14, 81, -10, 40); W(13.8, 72.5, 14.3, 81, -10, 40);
+    D(-700, 60, 700, 900, -8, -0.8, C.water, M.glass);
+    // Leuchtturm auf der Mole im Westen (Kulisse)
+    D(-140, 84, -134, 90, -2, 1, C.stone, M.stone); D(-138.5, 85.5, -135.5, 88.5, 1, 14, C.white, M.plaster); D(-138.7, 85.3, -135.3, 88.7, 6, 8, C.red, M.paint); D(-138, 86, -136, 88, 14, 16, C.yellow, M.lamp);
+
+    // ---------------------------------------------------------- Punkte, Spawns
+    const points = [
+      [-90, 2.5, -45, 8, 'Stützpunkt West', 'A'], [-50, 0.6, 57, 8, 'Bahnhof', 'B'], [0, 1.0, -32, 8, 'Dorf', 'C'],
+      [62, 0.6, 54, 9, 'Hafen', 'D'], [90, 2.5, -45, 8, 'Stützpunkt Ost', 'E']
+    ];
+    const spawns = [];
+    for (const sx of [1, -1]) {
+      const tag = sx > 0 ? 'b0' : 'b1';
+      for (const [x, z] of [[105, 8], [110, 10], [105, 14], [110, 16], [102, 17], [101, 9]]) spawns.push([x * sx, 40, z, tag]);
+    }
+    const near = [
+      [[-80, -30], [-104, -40], [-78, -52], [-98, -50]],            // A
+      [[-36, 52], [-66, 51], [-58, 36], [-40, 64]],                 // B
+      [[-14, -26], [14, -38], [-4, -14], [12, -40]],                // C
+      [[50, 46], [76, 49], [52, 63.8], [70, 63.8]],                     // D
+      [[80, -30], [104, -40], [78, -52], [98, -50]]                 // E
+    ];
+    near.forEach((l, i) => l.forEach(([x, z]) => spawns.push([x, 40, z, i])));
+    const items = [[-90, 40, -32], [90, 40, -32], [-26, 40, -32], [26, 40, -32], [-50, 40, 50.5], [62, 40, 45.5], [0, 40, 12], [-60, 40, 0], [60, 40, 0], [0, 40, -72]];
+    return {
+      HX, HZ, spawns, items, points, cpRate: 0.4, cpLimit: 300, big: true,
+      point: [points[2][0], points[2][1], points[2][2], points[2][3]],
+      terrain: { x0: -HX - 70, z0: -HZ - 70, x1: HX + 70, z1: HZ + 50, cs: 2.5, h: H, paint },
+      env: { sun: [0.5, 0.72, 0.3], sunCol: [3.1, 2.9, 2.6], ambT: [0.36, 0.42, 0.52], ambB: [0.25, 0.24, 0.2], fog: [0.72, 0.8, 0.88], fogD: 0.0042, skyZ: [0.22, 0.45, 0.82], skyH: [0.78, 0.85, 0.92], sunC: [1, 0.95, 0.85], clouds: 0.45 }
+    };
+  }
+
   const MAPS = {
     stadt:  { n: 'Altstadt', d: 'Große Stadtkarte mit Häusern, Straßen und Platz', build: buildStadt },
     wueste: { n: 'Wüstendorf', d: 'Kleine, schnelle Karte', build: buildWueste },
+    land:   { n: 'Küstenland', d: 'Große Karte mit Hügeln, Dorf, zwei Stützpunkten, Bahnhof und Hafen – fünf Eroberungspunkte', build: buildLand },
     range:  { n: 'Schießstand', d: 'Übungsplatz mit Zielscheiben', build: buildRange, hidden: true },
     tanke:  { n: 'Tankstelle', d: 'Verlassene Tankstelle in der Dämmerung (Zombies)', build: buildTanke, hidden: true }
   };
+  // --------------------------------------------------------- Gelände
+  // Höhenfeld (optional je Karte): Gitter mit Zellgröße cs ab (x0, z0); jede Zelle besteht aus zwei Dreiecken
+  // (00-10-01 und 10-11-01) – genau so wird es auch gezeichnet. Kollision, Strahlen und Granaten kennen das Gelände.
+  let terr = null;
+  function terrainH(x, z) {
+    const T = terr; if (!T) return -1e9;
+    let fx = (x - T.x0) / T.cs, fz = (z - T.z0) / T.cs;
+    if (fx < 0) fx = 0; else if (fx > T.nx - 1.0001) fx = T.nx - 1.0001;
+    if (fz < 0) fz = 0; else if (fz > T.nz - 1.0001) fz = T.nz - 1.0001;
+    const ix = fx | 0, iz = fz | 0, ux = fx - ix, uz = fz - iz, i = iz * T.nx + ix, h = T.h;
+    const h00 = h[i], h10 = h[i + 1], h01 = h[i + T.nx], h11 = h[i + T.nx + 1];
+    return ux + uz <= 1 ? h00 + (h10 - h00) * ux + (h01 - h00) * uz : h11 + (h01 - h11) * (1 - ux) + (h10 - h11) * (1 - uz);
+  }
+  // höchster Geländepunkt unter einer Spielerfläche (Mitte + vier Ecken)
+  function terrainTop(x, z, r) {
+    const k = r * 0.7;
+    return Math.max(terrainH(x, z), terrainH(x - k, z - k), terrainH(x + k, z - k), terrainH(x - k, z + k), terrainH(x + k, z + k));
+  }
+  // Strahl gegen das Gelände: grob abtasten, dann halbieren. Liefert t oder -1.
+  function rayTerrain(ox, oy, oz, dx, dy, dz, maxT) {
+    const T = terr; if (!T) return -1;
+    let t0 = 0, t1 = maxT;
+    if (dy < -1e-6) { const a = (T.max - oy) / dy, b = (T.min - oy) / dy + 0.01; if (a > t0) t0 = a; if (b < t1) t1 = b; }
+    else if (oy > T.max) return -1;
+    else if (dy > 1e-6) { const b = (T.max - oy) / dy; if (b < t1) t1 = b; }
+    if (t0 > t1) return -1;
+    const f = t => oy + dy * t - terrainH(ox + dx * t, oz + dz * t);
+    if (f(t0) < 0) return t0;
+    const st = T.cs * 0.45;
+    let a = t0;
+    for (let t = t0 + st; ; t += st) {
+      const b = Math.min(t, t1);
+      if (f(b) < 0) {
+        let lo = a, hi = b;
+        for (let k = 0; k < 8; k++) { const m = (lo + hi) / 2; if (f(m) < 0) hi = m; else lo = m; }
+        return hi;
+      }
+      a = b;
+      if (b >= t1) return -1;
+    }
+  }
   function groundAt(x, y, z) {
     const r = rayBoxes(x, y, z, 0, -1, 0, 40);
     return r ? y - r.t : 0;
@@ -892,22 +1386,66 @@
     const res = MAPS[id].build(makeCtx());
     hid = 0;
     MAP.id = id; MAP.name = MAPS[id].n; MAP.boxes = boxes; MAP.deco = deco; MAP.props = props;
-    MAP.HX = res.HX; MAP.HZ = res.HZ; MAP.point = res.point; MAP.range = res.range || null; MAP.zspawns = res.zspawns || null;
+    buildBoxGrid();
+    MAP.HX = res.HX; MAP.HZ = res.HZ; MAP.point = res.point;
+    // Eroberungspunkte: [x, y, z, Radius, Name, Kürzel]; alte Karten haben genau einen Punkt
+    MAP.points = res.points || (res.point ? [[res.point[0], res.point[1], res.point[2], res.point[3], 'Punkt', 'A']] : []);
+    MAP.cpRate = res.cpRate || 1; MAP.cpLimit = res.cpLimit || 0; MAP.big = !!res.big;
+    terr = null; MAP.terrain = null;
+    if (res.terrain) { // Höhenfeld aus Funktion abtasten
+      const R = res.terrain, nx = Math.round((R.x1 - R.x0) / R.cs) + 1, nz = Math.round((R.z1 - R.z0) / R.cs) + 1, h = new Float32Array(nx * nz);
+      let mn = 1e9, mx = -1e9;
+      for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) { const v = R.h(R.x0 + i * R.cs, R.z0 + j * R.cs); h[j * nx + i] = v; if (v < mn) mn = v; if (v > mx) mx = v; }
+      terr = { x0: R.x0, z0: R.z0, cs: R.cs, nx, nz, h, min: mn, max: mx, paint: R.paint, inner: R.inner };
+      MAP.terrain = terr;
+    } MAP.range = res.range || null; MAP.zspawns = res.zspawns || null;
     const env = res.env, l = Math.hypot(env.sun[0], env.sun[1], env.sun[2]);
     env.sun = env.sun.map(v => v / l);
     MAP.env = env;
-    MAP.spawns = res.spawns.map(s => [s[0], groundAt(s[0], s[1], s[2]), s[2]]);
+    MAP.spawns = res.spawns.map(s => { const o = [s[0], groundAt(s[0], s[1], s[2]), s[2]]; if (s[3] !== undefined) o.tag = s[3]; return o; });
+    MAP.points.forEach(P => { if (res.terrain && P[1] === undefined) P[1] = groundAt(P[0], 60, P[2]); });
     MAP.items = res.items.map(s => [s[0], groundAt(s[0], s[1], s[2]), s[2]]);
     return MAP;
   }
 
   // -------------------------------------------------------------- Geometrie
   // Strahl gegen alle Map-Boxen. Liefert {t, ax, sg} (Achse/Vorzeichen der Normalen) oder null.
+  // Raster über alle Kästen (8-m-Zellen) – Strahlen laufen per DDA nur durch die getroffenen Zellen,
+  // Kollision prüft nur die Nachbarzellen. Wichtig für große Karten mit vielen Kästen.
+  let grid = null;
+  function buildBoxGrid() {
+    if (!boxes.length) { grid = null; return; }
+    let x0 = 1e9, z0 = 1e9, x1 = -1e9, z1 = -1e9;
+    for (const b of boxes) { if (b.x0 < x0) x0 = b.x0; if (b.z0 < z0) z0 = b.z0; if (b.x1 > x1) x1 = b.x1; if (b.z1 > z1) z1 = b.z1; }
+    const cs = 8, nx = Math.max(1, Math.ceil((x1 - x0) / cs)), nz = Math.max(1, Math.ceil((z1 - z0) / cs)), cells = [];
+    for (let i = 0; i < nx * nz; i++) cells.push([]);
+    boxes.forEach((b, i) => {
+      const ax = Math.max(0, Math.floor((b.x0 - x0) / cs)), bx = Math.min(nx - 1, Math.floor((b.x1 - x0) / cs));
+      const az = Math.max(0, Math.floor((b.z0 - z0) / cs)), bz = Math.min(nz - 1, Math.floor((b.z1 - z0) / cs));
+      for (let z = az; z <= bz; z++) for (let x = ax; x <= bx; x++) cells[z * nx + x].push(i);
+    });
+    grid = { x0, z0, x1: x0 + nx * cs, z1: z0 + nz * cs, cs, nx, nz, cells, stamp: new Uint32Array(boxes.length), sid: 0 };
+  }
+  // alle Kästen in der Nähe eines Rechtecks (für Kollision); ruft fn(box) auf, true = abbrechen
+  function nearBoxes(xa, za, xb, zb, fn) {
+    const G = grid;
+    if (!G) { for (let i = 0; i < boxes.length; i++) if (fn(boxes[i])) return true; return false; }
+    const ax = Math.max(0, Math.floor((xa - G.x0) / G.cs)), bx = Math.min(G.nx - 1, Math.floor((xb - G.x0) / G.cs));
+    const az = Math.max(0, Math.floor((za - G.z0) / G.cs)), bz = Math.min(G.nz - 1, Math.floor((zb - G.z0) / G.cs));
+    if (ax > bx || az > bz) return false;
+    if (ax === bx && az === bz) { const c = G.cells[az * G.nx + ax]; for (let k = 0; k < c.length; k++) if (fn(boxes[c[k]])) return true; return false; }
+    const sid = ++G.sid;
+    for (let z = az; z <= bz; z++) for (let x = ax; x <= bx; x++) {
+      const c = G.cells[z * G.nx + x];
+      for (let k = 0; k < c.length; k++) { const i = c[k]; if (G.stamp[i] === sid) continue; G.stamp[i] = sid; if (fn(boxes[i])) return true; }
+    }
+    return false;
+  }
+  // Strahl gegen alle Map-Boxen (und das Gelände). Liefert {t, ax, sg} (Achse/Vorzeichen der Normalen) oder null.
   function rayBoxes(ox, oy, oz, dx, dy, dz, maxT) {
     let best = maxT, bax = -1, bsg = 0;
     const ix = 1 / (dx || 1e-9), iy = 1 / (dy || 1e-9), iz = 1 / (dz || 1e-9);
-    for (let i = 0; i < boxes.length; i++) {
-      const b = boxes[i];
+    const test = b => {
       let t1 = (b.x0 - ox) * ix, t2 = (b.x1 - ox) * ix, tmin, tmax, ax = 0, sg;
       if (t1 > t2) { const s = t1; t1 = t2; t2 = s; sg = 1; } else sg = -1;
       tmin = t1; tmax = t2;
@@ -915,14 +1453,37 @@
       let sy; if (t1 > t2) { const s = t1; t1 = t2; t2 = s; sy = 1; } else sy = -1;
       if (t1 > tmin) { tmin = t1; ax = 1; sg = sy; }
       if (t2 < tmax) tmax = t2;
-      if (tmin > tmax) continue;
+      if (tmin > tmax) return;
       t1 = (b.z0 - oz) * iz; t2 = (b.z1 - oz) * iz;
       let sz; if (t1 > t2) { const s = t1; t1 = t2; t2 = s; sz = 1; } else sz = -1;
       if (t1 > tmin) { tmin = t1; ax = 2; sg = sz; }
       if (t2 < tmax) tmax = t2;
-      if (tmin > tmax || tmin < 0 || tmin >= best) continue;
+      if (tmin > tmax || tmin < 0 || tmin >= best) return;
       best = tmin; bax = ax; bsg = sg;
+    };
+    const G = grid;
+    if (!G) for (let i = 0; i < boxes.length; i++) test(boxes[i]);
+    else {
+      let tA = 0, tB = best;
+      if (Math.abs(dx) < 1e-9) { if (ox < G.x0 || ox > G.x1) tB = -1; } else { let a = (G.x0 - ox) * ix, b = (G.x1 - ox) * ix; if (a > b) { const s = a; a = b; b = s; } if (a > tA) tA = a; if (b < tB) tB = b; }
+      if (Math.abs(dz) < 1e-9) { if (oz < G.z0 || oz > G.z1) tB = -1; } else { let a = (G.z0 - oz) * iz, b = (G.z1 - oz) * iz; if (a > b) { const s = a; a = b; b = s; } if (a > tA) tA = a; if (b < tB) tB = b; }
+      if (tA <= tB) {
+        const sid = ++G.sid, cs = G.cs;
+        let cx = Math.min(G.nx - 1, Math.max(0, Math.floor((ox + dx * tA - G.x0) / cs))), cz = Math.min(G.nz - 1, Math.max(0, Math.floor((oz + dz * tA - G.z0) / cs)));
+        const sx = dx > 0 ? 1 : -1, sz = dz > 0 ? 1 : -1;
+        let tmx = Math.abs(dx) < 1e-9 ? Infinity : (G.x0 + (cx + (dx > 0 ? 1 : 0)) * cs - ox) * ix;
+        let tmz = Math.abs(dz) < 1e-9 ? Infinity : (G.z0 + (cz + (dz > 0 ? 1 : 0)) * cs - oz) * iz;
+        const tdx = Math.abs(dx) < 1e-9 ? Infinity : cs * Math.abs(ix), tdz = Math.abs(dz) < 1e-9 ? Infinity : cs * Math.abs(iz);
+        for (;;) {
+          const c = G.cells[cz * G.nx + cx];
+          for (let k = 0; k < c.length; k++) { const i = c[k]; if (G.stamp[i] === sid) continue; G.stamp[i] = sid; test(boxes[i]); }
+          const tn = Math.min(tmx, tmz);
+          if (tn > best || tn > tB) break;
+          if (tmx < tmz) { cx += sx; tmx += tdx; if (cx < 0 || cx >= G.nx) break; } else { cz += sz; tmz += tdz; if (cz < 0 || cz >= G.nz) break; }
+        }
+      }
     }
+    if (terr) { const tt = rayTerrain(ox, oy, oz, dx, dy, dz, best); if (tt >= 0 && tt < best) { best = tt; bax = 1; bsg = 1; } }
     return bax < 0 ? null : { t: best, ax: bax, sg: bsg };
   }
   function rayAABB(ox, oy, oz, dx, dy, dz, x0, y0, z0, x1, y1, z1) {
@@ -966,21 +1527,21 @@
   function collide(x, y, z, h, r) {
     r = r || PLAYER.R;
     let res = null;
-    for (let i = 0; i < boxes.length; i++) {
-      const b = boxes[i];
+    nearBoxes(x - r, z - r, x + r, z + r, b => {
       if (x + r > b.x0 && x - r < b.x1 && z + r > b.z0 && z - r < b.z1 && y + h > b.y0 && y < b.y1) {
         if (!res) res = { top: b.y1, bot: b.y0, box: b };
         else { if (b.y1 > res.top) res.top = b.y1; if (b.y0 < res.bot) res.bot = b.y0; }
       }
+    });
+    if (terr) {
+      const th = terrainTop(x, z, r);
+      if (y < th - 0.001) { if (!res) res = { top: th, bot: -1e9, terr: true }; else if (th > res.top) res.top = th; }
     }
     return res;
   }
   function pointSolid(x, y, z, r) {
-    for (let i = 0; i < boxes.length; i++) {
-      const b = boxes[i];
-      if (x + r > b.x0 && x - r < b.x1 && y + r > b.y0 && y - r < b.y1 && z + r > b.z0 && z - r < b.z1) return true;
-    }
-    return false;
+    if (nearBoxes(x - r, z - r, x + r, z + r, b => x + r > b.x0 && x - r < b.x1 && y + r > b.y0 && y - r < b.y1 && z + r > b.z0 && z - r < b.z1)) return true;
+    return !!terr && y - r < terrainH(x, z);
   }
   // Granate (oder anderes Kleinteil) einen Schritt simulieren; deterministisch für Server und Client
   function stepNade(g, dt, R) {
@@ -1015,7 +1576,7 @@
   setMap('stadt');
 
   return {
-    RARITY, FINISHES, rollSkin, skinInfo, TEAMS, ARROW_G, STREAKS, STREAK_BY, streakMult, KS,
+    RARITY, FINISHES, rollSkin, skinInfo, TEAMS, ARROW_G, terrainH, STREAKS, STREAK_BY, streakMult, KS,
     ZTYPES, TURRETS, ZSHOP,
     WEAPONS, LADDER, PRIMARY, SECONDARY, CLASS_NAME, ATT, ATT_SLOTS, ATT_SLOT_NAME, NADES, PLAYER, MODES, MAPS, MAT, MAP,
     compat, stats, sanitizeLoadout, randomLoadout, slotWeapon, setMap, groundAt,

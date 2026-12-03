@@ -3,7 +3,7 @@
 Ein 3D-Shooter im Stil von CS, der komplett im Browser läuft. Über **GitHub Pages** liegt das Spiel unter einer festen Adresse im Netz: Einer klickt auf **Spiel erstellen**, schickt den Link herum, alle anderen klicken nur noch auf **Beitreten** – keine Installation, kein Server, kein Account.
 
 - **Spielmodi:** Gun Game (zwei Kills = nächste Waffe, Messer-Kill auf der letzten Stufe gewinnt), Deathmatch (freie Waffenwahl, 40 Kills gewinnen) und **Punkt erobern** (Team Blau gegen Rot, 180 Punkte gewinnen)
-- **Karten:** Altstadt (groß, mit Kenney-Stadthäusern, Straßen, Platz, Park, Parkplatz, Baustelle und begehbaren Häusern) und Wüstendorf (klein und schnell)
+- **Karten:** Altstadt (mit Kenney-Stadthäusern, Straßen, Platz, Park, Parkplatz, Baustelle und begehbaren Häusern), Wüstendorf (klein und schnell) und **Küstenland** (groß und hügelig: Dorf, zwei Stützpunkte, Bahnhof, Hafen mit Containern und Frachtschiff, Waldstück – fünf Eroberungspunkte)
 - **3D-Modelle:** Waffen aus dem *Ultimate Gun Pack* von Quaternius, Gebäude und Skyline aus dem *City Kit (Commercial)* von Kenney, animierte Zombies, Fahrzeuge und Endzeit-Requisiten aus dem *Zombie Apocalypse Kit* (Quaternius), Bäume, Kakteen und Felsen aus dem *Ultimate Nature Pack* (Quaternius), Autos, Ampeln und Müllcontainer aus *KayKit City Builder Bits*, Möbel aus dem *Furniture Kit* (Kenney) und Laternen aus *City Kit Roads* (Kenney) – alle CC0
 - **Loadout vor jedem Spawn:** Primär- und Sekundärwaffe (auch **Jagdbogen** und **Langschwert**), Visier (Kimme & Korn, Rotpunkt, Holo, ACOG, Zielfernrohr), Mündung (Schalldämpfer, Kompensator), Unterlauf (Vertikalgriff, Winkelgriff, Laser) und Magazin (erweitert, Schnellzieh)
 - **Zielen über das Visier** mit Rechtsklick, **Nachladeanimationen** (Magazin fällt zu Boden, Patronen einzeln, Revolvertrommel, Pumpe, Kammerstängel)
@@ -121,6 +121,23 @@ Wer im **Deathmatch** oder bei **Punkt erobern** mehrere Gegner hintereinander a
 - **Gun Game:** keine Killserien. **Zombies:** dieselben Belohnungen nach 25/50/75/100 Zombies ohne eigenen Tod.
 - **Bots** verdienen auch Serien und setzen ihre Belohnungen nach ein paar Sekunden automatisch ein.
 
+## Küstenland (große Karte)
+
+Etwa 230 × 190 m mit echtem Gelände (Hügel, Senken, Sandstrand, Meer) – groß genug, um später Fahrzeuge einzubauen.
+
+| Punkt | Ort | Was dort steht |
+|---|---|---|
+| A | Stützpunkt West | Zaun mit Toren, Landeplatz mit Sandsack-Nestern, Wachtürme mit Treppen, Unterkunft, Halle mit Lkw, Kommandoposten mit Dachterrasse, Wasserturm, Funkmast |
+| B | Bahnhof | Empfangsgebäude mit Uhrturm, zwei Bahnsteige mit Dach und Wartehäuschen, Stellwerk; Gleise quer über die Karte bis in den Hafen, Güterzug |
+| C | Dorf | Dorfplatz mit Brunnen, Kirche mit Turm, begehbare Häuser mit Möbeln, Scheune, Gärten |
+| D | Hafen | Containerlager mit Gassen, Lagerhalle, zwei Portalkräne, Büro; Frachtschiff am Kai, über eine Gangway begehbar |
+| E | Stützpunkt Ost | wie Stützpunkt West, gespiegelt |
+
+- Im Norden liegt ein Waldstück mit Hochsitz auf einem Hügel, dazwischen Hügel mit Felsen und Bäumen.
+- **Punkt erobern** auf Küstenland: Jeder gehaltene Punkt bringt deinem Team 0,4 Punkte pro Sekunde, 300 gewinnen. Oben siehst du A–E in der Farbe des Besitzers, im Bild schweben Markierungen mit Entfernung über den Punkten.
+- **Spawn:** Blau startet im Lager im Osten, Rot im Westen. Sobald dein Team Punkte hält, spawnst du auch in deren Nähe (nicht, solange dort gekämpft wird).
+- Deathmatch und Gun Game gehen auf der Karte auch – dann wird überall gespawnt.
+
 ## Bogen und Schwert
 
 - **Jagdbogen** (Primärwaffe): Maus halten spannt den Bogen (gut eine halbe Sekunde bis voll), loslassen schießt. Je stärker gespannt, desto schneller und genauer fliegt der Pfeil und desto mehr Schaden macht er (bis 80, Kopftreffer doppelt). Pfeile fliegen sichtbar mit Fallkurve – auf Entfernung etwas höher zielen. Lautlos, nach jedem Schuss wird automatisch ein neuer Pfeil eingelegt. Rechtsklick zoomt leicht.
@@ -184,7 +201,7 @@ Die Seite merkt selbst, ob sie von diesem Server kommt, und zeigt dann statt „
 | `PORT` | Port des Servers | 3000 |
 | `BOTS` | Anzahl Bots beim Start (0–8) | 2 |
 | `BOT_SKILL` | 0 = leicht, 1 = mittel, 2 = schwer | 1 |
-| `MAP` | `stadt` oder `wueste` | stadt |
+| `MAP` | `stadt`, `wueste` oder `land` (Küstenland) | stadt |
 | `MODE` | Start-Modus in der Lobby: `gungame`, `dm`, `ctp` (Punkt erobern) oder `zombies` | gungame |
 
 ## Aufbau
@@ -193,7 +210,7 @@ Die Seite merkt selbst, ob sie von diesem Server kommt, und zeigt dann statt „
 |---|---|
 | `index.html` | Startseite: Menü, Loadout-Bildschirm, HUD, Scoreboard |
 | `game.js` | Client: WebGL-Renderer (Schatten, Materialien, 3D-Modelle), Bewegung, Waffen, Zielen, Animationen, Effekte, Sound |
-| `shared.js` | Gemeinsame Spieldaten: Waffen, Aufsätze, Skins, Modi, Karten (inkl. Platzierung der Stadtmodelle), Raycasts, Kollision |
+| `shared.js` | Gemeinsame Spieldaten: Waffen, Aufsätze, Skins, Modi, Karten (inkl. Platzierung der Stadtmodelle), Gelände-Höhenfeld, Raycasts (mit Raster-Beschleunigung), Kollision |
 | `host.js` | Spiellogik des Hosts: Treffer, Leben, Stufen, Runden, Bots. Läuft im Browser des Hosts (GitHub Pages) oder in `server.js` |
 | `net.js` | Verbindungen: Host im eigenen Browser, Beitritt per WebRTC/PeerJS, oder WebSocket zum eigenen Server |
 | `server.js` | Optionaler Node-Server (HTTP + WebSocket ohne Bibliotheken) |

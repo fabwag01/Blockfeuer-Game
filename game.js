@@ -507,10 +507,30 @@ function writeProp(data, o, p, far) {
   }
   return o;
 }
+// Gelände als Low-Poly-Netz: je Dreieck eine Farbe und ein Material (T.paint entscheidet nach Lage, Höhe und Steigung)
+function writeTerrain(data, o, T) {
+  const nx = T.nx, h = T.h, cs = T.cs;
+  const tri = (ax, az, bx, bz, cx, cz) => {
+    const ay = h[az * nx + ax], by = h[bz * nx + bx], cy = h[cz * nx + cx];
+    const A = [T.x0 + ax * cs, ay, T.z0 + az * cs], B = [T.x0 + bx * cs, by, T.z0 + bz * cs], C = [T.x0 + cx * cs, cy, T.z0 + cz * cs];
+    const ux = B[0] - A[0], uy = B[1] - A[1], uz = B[2] - A[2], vx = C[0] - A[0], vy = C[1] - A[1], vz = C[2] - A[2];
+    let nX = uy * vz - uz * vy, nY = uz * vx - ux * vz, nZ = ux * vy - uy * vx; const l = Math.hypot(nX, nY, nZ) || 1; nX /= l; nY /= l; nZ /= l;
+    if (nY < 0) { nX = -nX; nY = -nY; nZ = -nZ; }
+    const mx = (A[0] + B[0] + C[0]) / 3, my = (A[1] + B[1] + C[1]) / 3, mz = (A[2] + B[2] + C[2]) / 3;
+    const pt = T.paint(mx, my, mz, nY), c = pt.c, m = pt.m;
+    for (const v of [A, B, C]) {
+      data[o++] = v[0]; data[o++] = v[1]; data[o++] = v[2]; data[o++] = nX; data[o++] = nY; data[o++] = nZ;
+      data[o++] = c[0]; data[o++] = c[1]; data[o++] = c[2]; data[o++] = m; data[o++] = -100;
+    }
+  };
+  for (let j = 0; j < T.nz - 1; j++) for (let i = 0; i < T.nx - 1; i++) { tri(i, j, i + 1, j, i, j + 1); tri(i + 1, j, i + 1, j + 1, i, j + 1); }
+  return o;
+}
 function buildWorld() {
-  const on = MD.ok, vis = b => !(on && b.h);
+  const on = MD.ok, vis = b => !b.inv && !(on && b.h); // inv = unsichtbare Wand (nie zeichnen)
   const boxes = MAP.boxes.filter(vis), deco = MAP.deco.filter(vis), props = on ? MAP.props || [] : [];
-  let nv = (boxes.length + deco.length) * 36;
+  const T = MAP.terrain;
+  let nv = (boxes.length + deco.length) * 36 + (T ? (T.nx - 1) * (T.nz - 1) * 6 : 0);
   for (const p of props) { const e = MD.json.city[p.m]; if (e) nv += e.r[1]; }
   const data = new Float32Array(nv * 11);
   let o = 0;
@@ -526,6 +546,7 @@ function buildWorld() {
   };
   // Reihenfolge: Schatten werfende Teile zuerst (Kästen, Gebäude), dann Deko und Ferne
   for (const b of boxes) box(b, false);
+  if (T) o = writeTerrain(data, o, T);
   for (const p of props) if (!p.far) o = writeProp(data, o, p, false);
   solidVerts = o / 11;
   for (const b of deco) box(b, true);
@@ -599,7 +620,20 @@ function setupShadow() {
   SH.on = gl.checkFramebufferStatus(gl.FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE;
   gl.bindFramebuffer(gl.FRAMEBUFFER, null);
 }
-function setupLight() {
+function setupLight(ctr) {
+  if (MAP.big && !ctr) ctr = [0, 0, 0];
+  if (MAP.big) { // große Karte: Schattenbereich (±55 m) folgt der Kamera, auf Texel gerastert gegen Flimmern
+    const s = MAP.env.sun, R = 55, q = 2 * R / Math.max(256, SH.size || 512);
+    const c = [Math.round(ctr[0] / q) * q, 6, Math.round(ctr[2] / q) * q], e = [c[0] + s[0] * 150, 6 + s[1] * 150, c[2] + s[2] * 150];
+    const view = M.lookAt(e, c, Math.abs(s[1]) > 0.95 ? [0, 0, 1] : [0, 1, 0]);
+    const mn = [1e9, 1e9, 1e9], mx = [-1e9, -1e9, -1e9];
+    for (const x of [c[0] - R, c[0] + R]) for (const y of [-6, 40]) for (const z of [c[2] - R, c[2] + R]) {
+      const p = M.pt(view, x, y, z);
+      for (let k = 0; k < 3; k++) { mn[k] = Math.min(mn[k], p[k]); mx[k] = Math.max(mx[k], p[k]); }
+    }
+    SH.L = M.mul(M.ortho(mn[0], mx[0], mn[1], mx[1], -mx[2] - 1, -mn[2] + 1), view);
+    return;
+  }
   const s = MAP.env.sun, c = [0, 6, 0], e = [s[0] * 150, 6 + s[1] * 150, s[2] * 150];
   const view = M.lookAt(e, c, Math.abs(s[1]) > 0.95 ? [0, 0, 1] : [0, 1, 0]);
   const mn = [1e9, 1e9, 1e9], mx = [-1e9, -1e9, -1e9];
@@ -901,7 +935,9 @@ const cam = { p: [0, 12, 30], r: [1, 0, 0], yaw: 0, pitch: -0.3 };
 const players = new Map();
 let myId = 0, joined = false, gameState = 'play', ws = null, rtt = 0, botSkill = 1;
 let mapId = 'stadt', mode = 'gungame', dmLimit = 40, KPL = 2;
-const CP = { owner: -1, cap: -1, prog: 0, score: [0, 0], n: [0, 0] };
+// Eroberung: Punktestand je Team und Zustand je Punkt [Besitzer, erobernes Team, Fortschritt 0..1, Spieler Blau, Spieler Rot]
+const CP = { score: [0, 0], pts: [] };
+const cpPt = i => CP.pts[i] || { owner: -1, cap: -1, prog: 0, n: [0, 0] };
 const TEAMS = S.TEAMS, teamMode = () => !!(MODES[mode] && MODES[mode].teams);
 const me = {
   streak: 0, ks: [], jugg: false, missile: null,
@@ -1075,7 +1111,10 @@ const NET = {
   },
   cfg(m) { applyCfg(m.map, m.mode, m.limit, m.kpl); },
   teams(m) { for (const e of m.l) { const p = players.get(e[0]); if (p) { p.team = e[1]; setHue(p, e[2]); } } if (teamMode()) { const mine = players.get(myId); if (mine) announce('Team ' + TEAMS[mine.team].n, 'Erobert den Punkt in der Mitte!', 3); } },
-  cpcap(m) { const mine = players.get(myId); if (mine) { if (m.team === mine.team) { announce('Punkt erobert!', 'Haltet ihn, um zu punkten', 2); Snd.level(); } else announce('Punkt verloren!', 'Team ' + TEAMS[m.team].n + ' hält jetzt den Punkt', 2); } },
+  cpcap(m) {
+    const mine = players.get(myId), P = MAP.points[m.i | 0], nm = P && MAP.points.length > 1 ? 'Punkt ' + P[5] + ' – ' + P[4] : 'Punkt';
+    if (mine) { if (m.team === mine.team) { announce(nm + ' erobert!', 'Haltet ihn, um zu punkten', 2); Snd.level(); } else announce(nm + ' verloren!', 'Team ' + TEAMS[m.team].n + ' hält ihn jetzt', 2); }
+  },
   full() { $('err').textContent = 'Der Server ist voll.'; },
   join(m) { addPlayer(m.p); chatLine(null, m.p.name + ' ist beigetreten'); },
   leave(m) { const p = players.get(m.id); if (p) { chatLine(null, p.name + ' hat das Spiel verlassen'); players.delete(m.id); } },
@@ -1093,7 +1132,7 @@ const NET = {
       for (const e of m.tu || []) { tu.add(e[0]); const u = ZB.turrets.get(e[0]) || { id: e[0], fireT: -9 }; u.p = [e[1], e[2], e[3]]; u.tyaw = e[4]; if (u.yaw === undefined) u.yaw = e[4]; u.heavy = e[5]; u.left = e[6]; u.owner = e[7]; ZB.turrets.set(e[0], u); }
       for (const id of [...ZB.turrets.keys()]) if (!tu.has(id)) ZB.turrets.delete(id);
     }
-    if (m.cp) { CP.owner = m.cp[0]; CP.cap = m.cp[1]; CP.prog = m.cp[2] / 100; CP.score = [m.cp[3], m.cp[4]]; CP.n = [m.cp[5], m.cp[6]]; }
+    if (m.cp && m.cp.s) { CP.score = m.cp.s; CP.pts = m.cp.p.map(q => ({ owner: q[0], cap: q[1], prog: q[2] / 100, n: [q[3], q[4]] })); }
     for (const e of m.l) {
       if (e[0] === myId) continue;
       const p = players.get(e[0]); if (!p) continue;
@@ -1261,7 +1300,7 @@ const NET = {
     const mine = players.get(myId), myWin = m.team !== undefined ? !!(mine && mine.team === m.team) : m.id === myId;
     const h1 = mk('h1', '', m.team !== undefined ? (myWin ? 'Dein Team gewinnt!' : m.name + ' gewinnt!') : (myWin ? 'Du gewinnst!' : m.name + ' gewinnt!'), el);
     if (m.team !== undefined) h1.style.color = TEAMS[m.team].css;
-    mk('p', '', m.mode === 'ctp' ? 'Blau ' + m.score[0] + ' : ' + m.score[1] + ' Rot – Punkt gehalten' : m.mode === 'dm' ? dmLimit + ' Kills – Runde beendet' : 'Messer-Kill – Runde beendet', el);
+    mk('p', '', m.mode === 'ctp' ? 'Blau ' + m.score[0] + ' : ' + m.score[1] + ' Rot – ' + (MAP.points.length > 1 ? 'Punkte gehalten' : 'Punkt gehalten') : m.mode === 'dm' ? dmLimit + ' Kills – Runde beendet' : 'Messer-Kill – Runde beendet', el);
     const ol = mk('ol', '', '', el);
     rows.forEach((p, i) => mk('li', '', (i + 1) + '.  ' + p.name + '  ·  ' + (mode !== 'gungame' ? '' : 'Stufe ' + (p.lvl + 1) + '  ·  ') + p.kills + ' Kills', ol));
     mk('p', '', '', el).id = 'wincd';
@@ -1274,7 +1313,7 @@ const NET = {
   },
   reset() {
     gameState = 'play'; $('win').style.display = 'none'; nades = []; smokes = []; decals = []; items = items.map(() => true);
-    Object.assign(CP, { owner: -1, cap: -1, prog: 0, score: [0, 0], n: [0, 0] }); me.prog = 0;
+    CP.score = [0, 0]; CP.pts = []; me.prog = 0;
     for (const p of players.values()) { p.lvl = 0; p.prog = 0; p.kills = 0; p.deaths = 0; p.alive = false; p.deadAt = -9; }
     me.lvl = 0; buildLadder();
     me.streak = 0; me.ks = []; me.jugg = false; me.missile = null; DRONES = []; AIRS = []; KM.clear();
@@ -1924,7 +1963,8 @@ function moveMe(t, dt) {
   moveAxis(0, dt, h); moveAxis(2, dt, h);
   me.p[1] += me.v[1] * dt;
   const c = S.collide(me.p[0], me.p[1], me.p[2], h);
-  if (c) {
+  if (c && c.terr && me.v[1] > 0) me.p[1] = c.top; // im Sprung über ansteigendes Gelände: nur anheben
+  else if (c) {
     if (me.v[1] <= 0) { me.p[1] = c.top; me.onGround = true; } else me.p[1] = c.bot - h - 0.001;
     me.v[1] = 0;
   } else {
@@ -2312,16 +2352,54 @@ function feed(k, v, w, hs, mine) {
   while (f.children.length > 6) f.removeChild(f.firstChild);
   setTimeout(() => { if (d.parentNode) d.parentNode.removeChild(d); }, 6000);
 }
+// Punkt, auf dem man gerade steht (Index oder -1)
+function cpHere() {
+  if (!me.alive) return -1;
+  for (let i = 0; i < MAP.points.length; i++) { const P = MAP.points[i]; if (Math.hypot(me.p[0] - P[0], me.p[2] - P[2]) < P[3] && Math.abs(me.p[1] - P[1]) < 3) return i; }
+  return -1;
+}
 function cpHud(myTeam) {
-  const own = CP.owner, a = $('cpa'), b = $('cpb');
   setTxt('cpa', String(CP.score[0])); setTxt('cpb', String(CP.score[1]));
-  const st = own < 0 ? 'Punkt neutral' : 'Punkt: Team ' + TEAMS[own].n;
-  const contested = CP.n[0] > 0 && CP.n[1] > 0;
-  setTxt('cpst', contested ? 'Umkämpft!' : CP.cap >= 0 && CP.prog > 0 ? TEAMS[CP.cap].n + ' erobert … ' + Math.round(CP.prog * 100) + ' %' : st);
-  const f = $('cpfill'), col = CP.cap >= 0 ? TEAMS[CP.cap].css : own >= 0 ? TEAMS[own].css : '#888';
-  const w = (CP.cap >= 0 ? CP.prog : own >= 0 ? 1 : 0) * 100;
+  const multi = MAP.points.length > 1, here = cpHere(), i = multi ? here : 0, c = cpPt(Math.max(0, i));
+  const nm = multi && i >= 0 ? MAP.points[i][5] + ' – ' + MAP.points[i][4] + ': ' : '';
+  let st;
+  if (multi && i < 0) { const own = [0, 0]; CP.pts.forEach(q => { if (q.owner >= 0) own[q.owner]++; }); st = 'Blau hält ' + own[0] + ' · Rot hält ' + own[1] + ' Punkte'; }
+  else st = nm + (c.n[0] > 0 && c.n[1] > 0 ? 'Umkämpft!' : c.cap >= 0 && c.prog > 0 ? TEAMS[c.cap].n + ' erobert … ' + Math.round(c.prog * 100) + ' %' : c.owner < 0 ? 'neutral' : 'Team ' + TEAMS[c.owner].n);
+  setTxt('cpst', st);
+  const f = $('cpfill'), col = c.cap >= 0 ? TEAMS[c.cap].css : c.owner >= 0 ? TEAMS[c.owner].css : '#888';
+  const w = multi && i < 0 ? 0 : (c.cap >= 0 ? c.prog : c.owner >= 0 ? 1 : 0) * 100;
   if (hc.cpw !== w + col) { hc.cpw = w + col; f.style.width = w + '%'; f.style.background = col; }
-  void a; void b; void myTeam;
+  // Kürzel aller Punkte in Besitzerfarbe (nur bei mehreren Punkten)
+  const key = multi ? CP.pts.map(q => q.owner + ':' + q.cap + ':' + Math.round(q.prog * 10)).join(',') + '|' + here : '';
+  if (hc.cppts !== key) {
+    hc.cppts = key; const el = $('cppts'); el.textContent = ''; el.style.display = multi ? 'flex' : 'none';
+    if (multi) MAP.points.forEach((P, k) => {
+      const q = cpPt(k), d = mk('span', k === here ? 'on' : '', P[5], el);
+      d.style.background = q.owner >= 0 ? TEAMS[q.owner].css : 'rgba(255,255,255,.18)';
+      if (q.cap >= 0 && q.prog > 0) d.style.boxShadow = 'inset 0 -' + Math.round(q.prog * 22) + 'px 0 ' + TEAMS[q.cap].css;
+      d.title = P[4];
+    });
+  }
+  void myTeam;
+}
+// Bildschirm-Markierungen über den Punkten (Kürzel + Entfernung)
+function cpMarks(vp) {
+  const el = $('cpmarks'), show = teamMode() && MAP.points.length > 1 && gameState === 'play' && joined;
+  el.style.display = show ? 'block' : 'none'; if (!show) return;
+  while (el.children.length < MAP.points.length) mk('div', 'cpm', '', el);
+  MAP.points.forEach((P, i) => {
+    const d = el.children[i], x = P[0], y = P[1] + 4, z = P[2];
+    const cx = vp[0] * x + vp[4] * y + vp[8] * z + vp[12], cy = vp[1] * x + vp[5] * y + vp[9] * z + vp[13], cw = vp[3] * x + vp[7] * y + vp[11] * z + vp[15];
+    if (cw < 0.1) { d.style.display = 'none'; return; }
+    const sx = (cx / cw * 0.5 + 0.5) * innerWidth, sy = (1 - (cy / cw * 0.5 + 0.5)) * innerHeight;
+    if (sx < -40 || sx > innerWidth + 40 || sy < -40 || sy > innerHeight + 40) { d.style.display = 'none'; return; }
+    const q = cpPt(i), dist = Math.round(Math.hypot(x - cam.p[0], z - cam.p[2]));
+    d.style.display = 'block'; d.style.left = sx + 'px'; d.style.top = sy + 'px';
+    const txt = P[5] + (dist > 12 ? '  ' + dist + ' m' : '');
+    if (d.textContent !== txt) d.textContent = txt;
+    const col = q.n[0] > 0 && q.n[1] > 0 ? '#ffd36b' : q.owner >= 0 ? TEAMS[q.owner].css : '#ddd';
+    if (d.style.color !== col) d.style.borderColor = d.style.color = col;
+  });
 }
 // ========================================================== Schießstand
 // Feste Scheiben auf 10/25/50 m (immer da) und die Challenge: 45 s lang tauchen bewegliche Scheiben auf.
@@ -2541,7 +2619,7 @@ function renderSB() {
   mk('span', '', players.size + ' Spieler · ' + MAPS[mapId].n + ' · ' + (mode === 'zombies' ? 'Welle ' + ZB.wave + ' · gemeinsam überleben' : mode === 'range' ? 'Übung' : mode === 'ctp' ? 'Ziel: ' + dmLimit + ' Punkte' : mode === 'dm' ? 'Ziel: ' + dmLimit + ' Kills' : 'Ziel: Stufe ' + LADDER.length + ' + Messer-Kill (' + KPL + ' Kills je Stufe)'), h);
   if (teamMode()) { // zwei Tabellen, eine pro Team
     [0, 1].forEach(tm => {
-      const hd = mk('h3', 'sbteam', 'Team ' + TEAMS[tm].n + '  ·  ' + CP.score[tm] + ' Punkte' + (CP.owner === tm ? '  ·  hält den Punkt' : ''), el); hd.style.color = TEAMS[tm].css;
+      const hd = mk('h3', 'sbteam', 'Team ' + TEAMS[tm].n + '  ·  ' + CP.score[tm] + ' Punkte' + (MAP.points.length > 1 ? '  ·  hält ' + CP.pts.filter(q => q.owner === tm).length + ' Punkte' : cpPt(0).owner === tm ? '  ·  hält den Punkt' : ''), el); hd.style.color = TEAMS[tm].css;
       const tb = mk('table', '', '', el), hr = mk('tr', '', '', tb);
       [['SPIELER', ''], ['KILLS', 'n'], ['TODE', 'n'], ['K/D', 'n'], ['PING', 'n']].forEach(c => mk('th', c[1], c[0], hr));
       [...players.values()].filter(p => p.team === tm).sort((a, b) => b.kills - a.kills || a.deaths - b.deaths).forEach(p => {
@@ -2621,8 +2699,8 @@ function hud(t, dt) {
       setTxt('rgscore', String(RG.score)); setTxt('rghits', RG.hits + '/' + RG.shots); setTxt('rgbest', String(RG.best));
     }
   } else if (teamMode()) {
-    const myTeam = mine ? mine.team : 0, P = MAP.point, onP = P && me.alive && Math.hypot(me.p[0] - P[0], me.p[2] - P[2]) < P[3];
-    setTxt('topbar', 'Ziel ' + dmLimit + ' Punkte   ·   Du bist Team ' + TEAMS[myTeam].n + (onP ? '   ·   Du stehst auf dem Punkt' : ''));
+    const myTeam = mine ? mine.team : 0, hp = cpHere();
+    setTxt('topbar', 'Ziel ' + dmLimit + ' Punkte   ·   Du bist Team ' + TEAMS[myTeam].n + (hp >= 0 ? '   ·   Du stehst auf ' + (MAP.points.length > 1 ? 'Punkt ' + MAP.points[hp][5] + ' (' + MAP.points[hp][4] + ')' : 'dem Punkt') : ''));
     cpHud(myTeam);
   } else setTxt('topbar', (mode === 'dm' ? 'Kills ' + myKills + '/' + dmLimit : 'Stufe ' + (me.lvl + 1) + '/' + LADDER.length + (me.lvl < LADDER.length - 1 ? ' · ' + me.prog + '/' + KPL + ' Kills' : '')) +
     (lead ? '   ·   Führt: ' + (lead.id === myId ? 'DU' : lead.name) + ' (' + (mode === 'dm' ? lead.kills + ' Kills' : 'Stufe ' + (lead.lvl + 1)) + ')' : ''));
@@ -3063,11 +3141,13 @@ function frame() {
     b.r = [r[0] * c + u[0] * s, r[1] * c + u[1] * s, r[2] * c + u[2] * s]; b.u = [u[0] * c - r[0] * s, u[1] * c - r[1] * s, u[2] * c - r[2] * s];
   }
   cam.p = eye; cam.r = b.r; cam.yaw = yaw; cam.pitch = pitch;
-  const proj = M.persp(fovR, asp, 0.06, 500), view = viewMatrix(eye, b), vp = M.mul(proj, view);
+  const proj = M.persp(fovR, asp, 0.06, MAP.big ? 900 : 500), view = viewMatrix(eye, b), vp = M.mul(proj, view);
+  cpMarks(vp);
   const env = MAP.env, sun = env.sun;
   const flashI = Math.max(0, 1 - (t - fx.lightT) / 0.07) * fx.lightI;
   // --- Schattenpass
   const shadows = SH.on && SET.q !== 'niedrig';
+  if (MAP.big && shadows) setupLight(eye);
   gl.enable(gl.DEPTH_TEST); gl.disable(gl.BLEND); gl.depthMask(true);
   if (shadows) {
     gl.bindFramebuffer(gl.FRAMEBUFFER, SH.fb); gl.viewport(0, 0, SH.size, SH.size);
@@ -3129,23 +3209,26 @@ function frame() {
     if (ZM.ok) drawZombiesGL(t, false, { vp, eye, env, lp: fx.lightP, flashI, shadows }); else { for (const z of ZB.list.values()) drawZombie(z, t, 0); for (const c of ZB.corpses) drawZombie(c, t, 1); }
     for (const u of ZB.turrets.values()) drawTurret(u, t);
   }
-  if (teamMode() && MAP.point) {
-    const P = MAP.point, own = CP.owner, cc = own >= 0 ? hsl(TEAMS[own].hue, 0.75, 0.5) : [0.85, 0.85, 0.85];
-    const segs = 28;
+  if (teamMode()) MAP.points.forEach((P, pi) => {
+    const q = cpPt(pi), own = q.owner, cc = own >= 0 ? hsl(TEAMS[own].hue, 0.75, 0.5) : [0.85, 0.85, 0.85];
+    if (Math.hypot(P[0] - eye[0], P[2] - eye[2]) > 160) return;
+    const segs = Math.max(28, Math.round(P[3] * 4));
     for (let i = 0; i < segs; i++) {
       const a = i / segs * Math.PI * 2, x = P[0] + Math.cos(a) * P[3], z = P[2] + Math.sin(a) * P[3];
-      const m = M.mul(M.trans(x, P[1] + 0.04, z), M.rotY(-a));
+      const gy = MAP.terrain ? Math.max(P[1], S.terrainH(x, z)) : P[1];
+      const m = M.mul(M.trans(x, gy + 0.04, z), M.rotY(-a));
       drawBox(M.box(m, 0, 0, 0, 0.18, 0.08, P[3] * 2 * Math.PI / segs * 0.62, TMP), cc, 0.8);
     }
     // Fortschritt als zweiter Ring in der Farbe des erobernden Teams
-    if (CP.cap >= 0 && CP.prog > 0) {
-      const c2 = hsl(TEAMS[CP.cap].hue, 0.8, 0.55), n = Math.round(segs * CP.prog);
+    if (q.cap >= 0 && q.prog > 0) {
+      const c2 = hsl(TEAMS[q.cap].hue, 0.8, 0.55), n = Math.round(segs * q.prog);
       for (let i = 0; i < n; i++) { const a = i / segs * Math.PI * 2 - Math.PI / 2, x = P[0] + Math.cos(a) * (P[3] - 0.35), z = P[2] + Math.sin(a) * (P[3] - 0.35);
-        drawBox(M.box(M.mul(M.trans(x, P[1] + 0.06, z), M.rotY(-a)), 0, 0, 0, 0.14, 0.1, P[3] * 2 * Math.PI / segs * 0.55, TMP), c2, 1); }
+        const gy = MAP.terrain ? Math.max(P[1], S.terrainH(x, z)) : P[1];
+        drawBox(M.box(M.mul(M.trans(x, gy + 0.06, z), M.rotY(-a)), 0, 0, 0, 0.14, 0.1, P[3] * 2 * Math.PI / segs * 0.55, TMP), c2, 1); }
     }
-    const hy = P[1] + 8.5 + Math.sin(t * 1.6) * 0.25, mm = M.mul(M.trans(P[0], hy, P[2]), M.mul(M.rotY(t * 0.9), M.rotZ(0.785)));
+    const hy = P[1] + 8.5 + Math.sin(t * 1.6 + pi) * 0.25, mm = M.mul(M.trans(P[0], hy, P[2]), M.mul(M.rotY(t * 0.9), M.rotZ(0.785)));
     drawBox(M.box(mm, 0, 0, 0, 0.9, 0.9, 0.9, TMP), cc, 0.9);
-  }
+  });
   for (const n of nades) { const m = M.mul(M.mul(M.trans(n.p[0], n.p[1], n.p[2]), M.rotY(n.spin + t * 9)), M.rotX(t * 7)); drawBox(M.box(m, 0, 0, 0, 0.12, 0.16, 0.12, TMP), NADE_COL[n.k], 0.1); }
   for (const o of objs) {
     const m = M.mul(M.mul(M.trans(o.p[0], o.p[1], o.p[2]), M.rotY(o.ry)), M.rotX(o.rx));
