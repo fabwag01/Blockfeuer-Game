@@ -198,7 +198,7 @@ Etwa 230 × 190 m mit echtem Gelände (Hügel, Senken, Sandstrand, Meer) und Qua
 
 ## Bogen und Schwert
 
-- **Jagdbogen** (Primärwaffe): Maus halten spannt den Bogen (gut eine halbe Sekunde bis voll), loslassen schießt. Je stärker gespannt, desto schneller und genauer fliegt der Pfeil und desto mehr Schaden macht er (bis 80, Kopftreffer doppelt). Pfeile fliegen sichtbar mit Fallkurve – auf Entfernung etwas höher zielen. Lautlos, nach jedem Schuss wird automatisch ein neuer Pfeil eingelegt. Rechtsklick zoomt leicht.
+- **Jagdbogen** (Primärwaffe): Maus halten spannt den Bogen und legt ihn an – er kommt aus der lockeren Haltung an der Seite hoch vors Gesicht, die Pfeilspitze sitzt knapp neben dem Fadenkreuz (gut eine halbe Sekunde bis voll gespannt), loslassen schießt. Je stärker gespannt, desto schneller und genauer fliegt der Pfeil und desto mehr Schaden macht er (bis 80, Kopftreffer doppelt). Pfeile fliegen sichtbar mit Fallkurve – auf Entfernung etwas höher zielen. Lautlos, nach jedem Schuss wird automatisch ein neuer Pfeil eingelegt. Rechtsklick zoomt leicht.
 - **Langschwert** (Sekundärwaffe): weiter, breiter Hieb (3 m), 75 Schaden – zwei Treffer reichen.
 - Beide haben keine Aufsätze, Skins aus dem Glückspaket passen aber. Bots benutzen sie nicht.
 
@@ -239,6 +239,7 @@ In der Lobby **Zombies** wählen – die Karte „Tankstelle“ wird automatisch
 
 - **Gun Game:** Zwei Kills mit der Stufenwaffe oder HE-Granate = +1 Stufe. Ein Messer-Kill bringt sofort +1 Stufe und klaut dem Opfer eine Stufe. Selbstmord kostet den Fortschritt bzw. eine Stufe. Ein Messer-Kill auf der letzten Stufe gewinnt.
 - **Deathmatch:** Wer zuerst 40 Kills hat, gewinnt. Selbstmord kostet einen Kill.
+- **Bogenschützen:** Jeder gegen jeden, nur auf **Altstadt** und **Wüstendorf**. Alle tragen nur den **Jagdbogen** und das **Langschwert** – keine Granaten, kein Werkzeug, kein Messer, keine Killserien. Wer zuerst 25 Kills hat, gewinnt. Taste **V** wechselt schnell zwischen Bogen und Schwert. Bots schießen echte Pfeile mit Flugbahn und Vorhalt und ziehen aus der Nähe das Schwert.
 - **Punkt erobern:** Zwei Teams (Blau startet im Osten, Rot im Westen, Bots werden aufgeteilt, kein Eigenbeschuss). Steht nur ein Team im leuchtenden Ring in der Kartenmitte, erobert es den Punkt in etwa 7 Sekunden (mit mehr Spielern schneller). Ist der Gegner auch im Ring, ist der Punkt umkämpft. Das Team, das den Punkt hält, bekommt 1 Punkt pro Sekunde; 180 Punkte gewinnen. Jeder Spieler des Siegerteams erhält ein Glückspaket.
 - Jeder Kill heilt 30 HP. Nach dem Spawn gibt es 1,8 s Spawnschutz (endet beim ersten eigenen Schuss).
 - Karte, Modus und Bots stellt der Host in der Lobby ein.

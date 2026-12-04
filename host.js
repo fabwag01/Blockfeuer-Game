@@ -108,7 +108,7 @@ const mate = (a, b) => a && b && a !== b && ((teamMode() && a.team === b.team) |
     p.p = [s[0], s[1], s[2]];
     p.yaw = Math.atan2(s[0], s[2]); p.pitch = 0; p.fl = 0; p.slot = 0;
     p.hp = 100; p.maxHp = 100; p.jugg = false; p.missile = null; p.alive = true; p.ready = false; p.protUntil = now() + PROTECT_MS; p.hist = [];
-    if (!zMode() || !p.zNades) p.nades = { he: 1, flash: 1, smoke: zMode() ? 0 : 1 };
+    if (!zMode() || !p.zNades) p.nades = S.MODES[mode].arch ? { he: 0, flash: 0, smoke: 0 } : { he: 1, flash: 1, smoke: zMode() ? 0 : 1 };
     if (zMode()) p.zNades = true;
     const tk = S.toolOf(mode, p.lo); p.toolN = tk ? S.TOOLS[tk].count : 0; if (p.veh) leaveVeh(p); p.veh = null;
     if (p.bot) resetAI(p);
@@ -146,7 +146,7 @@ const mate = (a, b) => a && b && a !== b && ((teamMode() && a.team === b.team) |
           if (victim.lvl > 0) victim.lvl--;            // Messer-Kill klaut dem Opfer eine Stufe
           victim.prog = 0;
         } else if (!fin && ++attacker.prog >= KPL) { attacker.lvl++; attacker.prog = 0; }
-      } else if (mode === 'dm' && attacker.kills >= DM_LIMIT) win = true;
+      } else if (S.MODES[mode].ffa && attacker.kills >= S.MODES[mode].limit) win = true;
       if (attacker.alive) {
         attacker.hp = Math.min(attacker.maxHp || 100, attacker.hp + 30 + (bounty ? KS.bounty : 0));
         if (attacker.conn) attacker.conn.send({ t: 'hp', hp: attacker.hp });
@@ -187,7 +187,7 @@ const mate = (a, b) => a && b && a !== b && ((teamMode() && a.team === b.team) |
   }
   function resetRound() {
     roundNo++; gone.clear();
-    state = 'play'; nades = []; smokes = []; drones = []; airs = []; hms = []; gads = []; resetVehicles();
+    state = 'play'; barrows = []; nades = []; smokes = []; drones = []; airs = []; hms = []; gads = []; resetVehicles();
     resetItems(); resetCP(); if (zMode()) zReset();
     const back = [];
     for (const p of players.values()) {
@@ -212,7 +212,7 @@ function goLobby() {
   broadcast({ t: 'tolobby' });
   broadcast(lobbyMsg());
 }
-function cfgMsg() { return { t: 'cfg', map: mapId, mode, limit: mode === 'ctp' ? cpLimit() : DM_LIMIT, kpl: KPL }; }
+function cfgMsg() { return { t: 'cfg', map: mapId, mode, limit: mode === 'ctp' ? cpLimit() : S.MODES[mode].limit || DM_LIMIT, kpl: KPL }; }
 
   // ------------------------------------------------------------ Nachrichten
   function onMessage(conn, m) {
@@ -467,6 +467,7 @@ function cfgMsg() { return { t: 'cfg', map: mapId, mode, limit: mode === 'ctp' ?
         if (S.MODES[m.mode] && !S.MODES[m.mode].practice && m.mode !== mode) { mode = m.mode; changed = true; }
         if (S.MODES[mode].map && mapId !== S.MODES[mode].map) { mapId = S.MODES[mode].map; changed = true; }
         if (!S.MODES[mode].map && S.MAPS[mapId].hidden) { mapId = 'stadt'; changed = true; }
+        { const MM = S.MODES[mode].maps; if (MM && !MM.includes(mapId)) { mapId = MM[0]; changed = true; } } // Modus nur auf bestimmten Karten
         if (num(m.skill)) { botSkill = Math.max(0, Math.min(2, m.skill | 0)); broadcast({ t: 'skill', n: botSkill }); }
         if (num(m.bots)) { const n = Math.max(0, Math.min(MAX_BOTS, m.bots | 0)); while (bots().length < n && players.size < MAX_PLAYERS) addBot(); while (bots().length > n) removeBot(); }
         if (changed) { S.setMap(mapId); buildGrid(); resetItems(); broadcast(cfgMsg()); }
@@ -913,7 +914,44 @@ function cfgMsg() { return { t: 'cfg', map: mapId, mode, limit: mode === 'ctp' ?
     b.yaw += dy * k; b.pitch += (pitch - b.pitch) * k;
     return Math.abs(dy) * (1 - k);
   }
+  // Pfeile der Bots fliegen echt (Schwerkraft wie bei Spielern) und treffen erst beim Einschlag
+  let barrows = [];
+  function botArrow(b, tg, t) {
+    const w = WEAPONS.bow, ai = b.ai, sk = SKILLS[botSkill], k = 0.85 + Math.random() * 0.15, sp = w.arrow * (0.4 + 0.6 * k);
+    const eye = [b.p[0], b.p[1] + PLAYER.EYE, b.p[2]];
+    let vx = 0, vz = 0; // Vorhalt aus der Bewegung des Ziels
+    if (tg.hist && tg.hist.length > 2) { const a = tg.hist[0], c = tg.hist[tg.hist.length - 1], dtt = (c.t - a.t) / 1000; if (dtt > 0.1) { vx = (c.x - a.x) / dtt; vz = (c.z - a.z) / dtt; } }
+    let aim = [tg.p[0], tg.p[1] + ((tg.fl & 1) ? 0.85 : 1.25), tg.p[2]];
+    for (let i = 0; i < 2; i++) { const tof = Math.hypot(aim[0] - eye[0], aim[2] - eye[2]) / sp; aim = [tg.p[0] + vx * tof * 0.8, aim[1], tg.p[2] + vz * tof * 0.8]; }
+    const dx = aim[0] - eye[0], dz = aim[2] - eye[2], dh = Math.hypot(dx, dz) || 0.1, dy = aim[1] - eye[1], g = S.ARROW_G, v2 = sp * sp;
+    const disc = v2 * v2 - g * (g * dh * dh + 2 * dy * v2);
+    const ang = (disc >= 0 ? Math.atan((v2 - Math.sqrt(disc)) / (g * dh)) : Math.PI / 4) + gauss() * sk.err * 0.7;
+    const yaw = Math.atan2(dx, dz) + gauss() * sk.err;
+    const v = [Math.sin(yaw) * Math.cos(ang) * sp, Math.sin(ang) * sp, Math.cos(yaw) * Math.cos(ang) * sp].map(r2);
+    b.protUntil = 0;
+    barrows.push({ o: eye.slice(), p: eye.slice(), v, k, owner: b, t0: t });
+    broadcast({ t: 'shot', id: b.id, e: [], w: 'bow', s: 1, a: { o: eye.map(r2), v } });
+    ai.nextFire = t + rnd(1100, 1700) + w.drawT * 1000; // spannen, zielen, nachlegen
+  }
+  function barrowTick(t, dt) {
+    for (let i = barrows.length - 1; i >= 0; i--) {
+      const A = barrows[i];
+      A.v[1] -= S.ARROW_G * dt;
+      const sp = Math.hypot(A.v[0], A.v[1], A.v[2]), d = [A.v[0] / sp, A.v[1] / sp, A.v[2] / sp], L = sp * dt;
+      const mh = S.rayBoxes(A.p[0], A.p[1], A.p[2], d[0], d[1], d[2], L);
+      let best = mh ? mh.t : L, hit = null, zone = 1;
+      for (const q of players.values()) {
+        if (q === A.owner || !q.alive) continue;
+        const r = S.rayPlayer(A.p[0], A.p[1], A.p[2], d[0], d[1], d[2], q.p, q.fl & 1);
+        if (r && r.t < best) { best = r.t; hit = q; zone = r.zone; }
+      }
+      A.p = [A.p[0] + d[0] * best, A.p[1] + d[1] * best, A.p[2] + d[2] * best];
+      if (hit) { barrows.splice(i, 1); applyDamage(hit, A.owner, WEAPONS.bow.dmg * (0.3 + 0.7 * A.k) * S.zoneMult(WEAPONS.bow, zone), 'bow', zone, A.o); continue; }
+      if (mh || t - A.t0 > 6000 || A.p[1] < -20) barrows.splice(i, 1);
+    }
+  }
   function botFire(b, tg, t) {
+    if (weaponOf(b, 0) === 'bow') { botArrow(b, tg, t); return; }
     const key = weaponOf(b, 0), w = WEAPONS[key], ai = b.ai, sk = SKILLS[botSkill], st = S.stats(key, b.lo.att[key]);
     const eye = [b.p[0], b.p[1] + PLAYER.EYE, b.p[2]];
     const headshot = Math.random() < 0.06;
@@ -954,6 +992,7 @@ function cfgMsg() { return { t: 'cfg', map: mapId, mode, limit: mode === 'ctp' ?
   function botTick(b, t, dt) {
     const ai = b.ai, key = weaponOf(b, 0), w = WEAPONS[key], sk = SKILLS[botSkill];
     b.fl = t < ai.reloadUntil ? 8 : 0;
+    if (key === 'bow' && ai.visible && b.slot === 0 && t > ai.nextFire - WEAPONS.bow.drawT * 1000) b.fl |= 2; // Bogen sichtbar spannen
     if (t >= ai.scanAt) {
       ai.scanAt = t + 140 + Math.random() * 60;
       let best = null, bd = 1e9;
@@ -978,16 +1017,19 @@ function cfgMsg() { return { t: 'cfg', map: mapId, mode, limit: mode === 'ctp' ?
       const dx = tg.p[0] - b.p[0], dz = tg.p[2] - b.p[2], dy = (tg.p[1] + 1.1) - (b.p[1] + PLAYER.EYE);
       const d = Math.hypot(dx, dz);
       const off = turnTo(b, Math.atan2(-dx, -dz), Math.atan2(dy, d), 8, dt);
-      if (w.melee) {
-        if (d > 1.5) { if (!botMove(b, tg.p[0], tg.p[2], speed, dt)) chase(b, tg, t, speed, dt, true); }
-        if (d < 1.9 && Math.abs(tg.p[1] - b.p[1]) < 1.6 && t >= ai.nextFire) {
-          ai.nextFire = t + 60000 / w.rpm * rnd(1.1, 1.5);
+      const sword = S.MODES[mode].arch && d < 5.5; // Bogenschützen: aus der Nähe zum Schwert greifen
+      b.slot = sword ? 1 : 0;
+      if (w.melee || sword) {
+        const mk = sword ? 'sword' : 'knife', mw = WEAPONS[mk], reach = sword ? 2.6 : 1.9;
+        if (d > reach - 0.4) { if (!botMove(b, tg.p[0], tg.p[2], speed, dt)) chase(b, tg, t, speed, dt, true); }
+        if (d < reach && Math.abs(tg.p[1] - b.p[1]) < 1.6 && t >= ai.nextFire) {
+          ai.nextFire = t + 60000 / mw.rpm * rnd(1.1, 1.5);
           b.protUntil = 0;
-          broadcast({ t: 'shot', id: b.id, e: [], w: 'knife', s: 0 });
-          applyDamage(tg, b, w.dmg, 'knife', 1, [b.p[0], b.p[1] + PLAYER.EYE, b.p[2]]);
+          broadcast({ t: 'shot', id: b.id, e: [], w: mk, s: 0 });
+          applyDamage(tg, b, mw.dmg, mk, 1, [b.p[0], b.p[1] + PLAYER.EYE, b.p[2]]);
         }
       } else {
-        const pref = key === 'shotgun' ? 7 : (key === 'smg' || key === 'pistol') ? 13 : w.scope ? 30 : 20;
+        const pref = key === 'bow' ? 24 : key === 'shotgun' ? 7 : (key === 'smg' || key === 'pistol') ? 13 : w.scope ? 30 : 20;
         if (d > pref) { if (!botMove(b, tg.p[0], tg.p[2], speed, dt)) chase(b, tg, t, speed, dt, false); }
         else {
           if (t > ai.strafeUntil) { ai.strafe = Math.random() < 0.5 ? -1 : 1; ai.strafeUntil = t + rnd(500, 1400); }
@@ -1195,7 +1237,7 @@ function cfgMsg() { return { t: 'cfg', map: mapId, mode, limit: mode === 'ctp' ?
       for (let i = smokes.length - 1; i >= 0; i--) if (t >= smokes[i].until) smokes.splice(i, 1);
       if (teamMode() && MAP.points.length && state === 'play') cpTick(dt);
       if (zMode() && state === 'play') zTick(t, dt);
-      if (state === 'play') { ksTick(t, dt); vehTick(t, dt); gadTick(t, dt); }
+      if (state === 'play') { ksTick(t, dt); vehTick(t, dt); gadTick(t, dt); if (barrows.length) barrowTick(t, dt); }
       for (const it of items) {
         if (!it.on) { if (t >= it.backAt) { it.on = true; broadcast({ t: 'item', id: it.id, on: 1 }); } continue; }
         for (const p of players.values()) {

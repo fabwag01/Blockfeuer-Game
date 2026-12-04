@@ -49,7 +49,7 @@
     rpg:      { n: 'Raketenwerfer', short: 'RPG', d: 'Eine Rakete geladen, zwei in Reserve – stark gegen Fahrzeuge und Gruppen', count: 3 }
   };
   const TOOL_KEYS = ['medbag', 'ammobag', 'claymore', 'mine', 'rpg'];
-  const toolOf = (mode, lo) => mode === 'gungame' || !lo ? null : lo.t;
+  const toolOf = (mode, lo) => mode === 'gungame' || mode === 'bogen' || !lo ? null : lo.t;
   const GAD = { claymore: { r: 3.4, cos: 0.55, dmg: 140, R: 6.5, vdmg: 70 }, mine: { r: 1.7, dmg: 90, R: 4.5, vdmg: 330 }, medbag: { r: 3.6, hps: 10, dur: 12 }, ammobag: { r: 3.6, dur: 15 },
     rocket: { speed: 46, g: 2.2, R: 4.2, dmg: 125, vdmg: 270 }, life: 240 };
   // ------------------------------------------------------------- Fahrzeuge
@@ -190,7 +190,8 @@
   // ------------------------------------------------------------- Spielmodi
   const MODES = {
     gungame: { n: 'Gun Game', d: 'Zwei Kills = nächste Waffe. Messer-Kill auf der letzten Stufe gewinnt.', kpl: 2 },
-    dm:      { n: 'Deathmatch', d: 'Freie Waffenwahl. Wer zuerst 40 Kills hat, gewinnt.', limit: 40 },
+    dm:      { n: 'Deathmatch', d: 'Freie Waffenwahl. Wer zuerst 40 Kills hat, gewinnt.', limit: 40, ffa: true },
+    bogen:   { n: 'Bogenschützen', d: 'Jeder gegen jeden, nur mit Jagdbogen und Langschwert – keine Granaten, keine Werkzeuge, keine Killserien. Bogen spannen = anlegen, Rechtsklick zoomt. Wer zuerst 25 Kills hat, gewinnt. Nur auf Altstadt und Wüstendorf.', limit: 25, ffa: true, arch: true, maps: ['stadt', 'wueste'] },
     zombies: { n: 'Zombies', d: 'Gemeinsam gegen Wellen von Zombies auf der Tankstelle. Kills bringen Coins – damit kauft ihr Waffen, Munition, Granaten, Medipacks und Geschütztürme (Taste B).', coop: true, map: 'tanke' },
     range:   { n: 'Schießstand', d: 'Alle Waffen ausprobieren und auf Zielscheiben schießen.', practice: true },
     ctp:     { n: 'Punkt erobern', d: 'Team Blau gegen Team Rot. Erobert die Punkte und haltet sie – wer genug Punkte sammelt, gewinnt (Altstadt/Wüstendorf: ein Punkt, 180 gewinnen; Küstenland: fünf Punkte A–E, 300 gewinnen).', limit: 180, teams: true, capTime: 7 }
@@ -227,6 +228,7 @@
   ];
   const TEAMS = [{ n: 'Blau', hue: 212, css: '#4f8dff' }, { n: 'Rot', hue: 4, css: '#ff4f45' }];
   function slotWeapon(mode, lvl, lo, slot, jugg) {
+    if (mode === 'bogen') return slot === 0 ? 'bow' : slot === 1 ? 'sword' : null; // Bogenschützen: nur Bogen und Schwert
     if (slot === 2) return 'knife';
     if (slot === 6) return mode !== 'gungame' && lo && lo.t === 'rpg' ? 'rpg' : null; // Werkzeug-Slot (nur der Raketenwerfer ist eine Waffe)
     if (slot === 9) return 'vmg';

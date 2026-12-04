@@ -790,7 +790,7 @@ function drawWeapon(P, key, att, an, emis, lenses, skin) {
   an = an || {};
   const F = skin ? S.FINISHES[skin] : null;
   if (F && curProg === PW) gl.uniform3fv(PW.u.uCol2, F.c2);
-  if (key === 'bow') { drawBowModel(P, an.draw || 0, an.arrow !== false, emis, F); return; }
+  if (key === 'bow') { drawBowModel(P, an.draw || 0, an.arrow !== false, emis, F, an.vm); return; }
   if (key === 'sword') { drawSwordModel(P, emis, F); return; }
   const mesh = !!MD.guns[key];
   let optic = att && att.sight && att.sight !== 'iron' ? att.sight : null;
@@ -1017,7 +1017,7 @@ function setSlot(n, t) {
   else if (n >= 3) { if (me.nades[NADE_KEYS[n - 3]] <= 0) return; }
   else { if (!curKey(n)) return; if (n === 2 && curKey(0) === 'knife') return; }
   if (me.emote) endEmote();
-  me.lastSlot = me.slot; me.slot = n; me.switchT = t; me.reload = null; me.autoBack = 0; me.ads = 0; me.draw = 0; me.drawing = false;
+  me.lastSlot = me.slot; me.slot = n; me.switchT = t; me.reload = null; me.autoBack = 0; me.ads = 0; me.draw = 0; me.drawing = false; me.bowUp = 0;
   if (!SET.adsHold) me.adsWant = false;
   me.nextFire = Math.max(me.nextFire, t + 0.3);
   Snd.click();
@@ -1799,7 +1799,7 @@ const NET = {
         setLevel(m.kl, t); Snd.level();
         const last = m.kl === LADDER.length - 1;
         announce(last ? 'Letzte Stufe!' : 'Stufe ' + (m.kl + 1), last ? 'Ein Messer-Kill zum Sieg' : WEAPONS[LADDER[m.kl]].name, 2.2);
-      } else if (v) announce('Kill', v.name + (mode === 'dm' ? '  ·  ' + m.kk + '/' + dmLimit : mode === 'gungame' && m.kl < LADDER.length - 1 ? '  ·  noch ' + (KPL - (m.kp || 0)) + ' bis Stufe ' + (m.kl + 2) : ''), 1.4);
+      } else if (v) announce('Kill', v.name + (MODES[mode].ffa ? '  ·  ' + m.kk + '/' + dmLimit : mode === 'gungame' && m.kl < LADDER.length - 1 ? '  ·  noch ' + (KPL - (m.kp || 0)) + ' bis Stufe ' + (m.kl + 2) : ''), 1.4);
     }
   },
   nade(m, t) { nades.push({ id: m.id, k: m.k, p: m.o.slice(), v: m.v.slice(), t0: t, spin: Math.random() * 6, bounced: 0 }); Snd.throw_(m.o); },
@@ -1853,7 +1853,7 @@ const NET = {
     const mine = players.get(myId), myWin = m.team !== undefined ? !!(mine && mine.team === m.team) : m.id === myId;
     const h1 = mk('h1', '', m.team !== undefined ? (myWin ? 'Dein Team gewinnt!' : m.name + ' gewinnt!') : (myWin ? 'Du gewinnst!' : m.name + ' gewinnt!'), el);
     if (m.team !== undefined) h1.style.color = TEAMS[m.team].css;
-    mk('p', '', m.mode === 'ctp' ? 'Blau ' + m.score[0] + ' : ' + m.score[1] + ' Rot – ' + (MAP.points.length > 1 ? 'Punkte gehalten' : 'Punkt gehalten') : m.mode === 'dm' ? dmLimit + ' Kills – Runde beendet' : 'Messer-Kill – Runde beendet', el);
+    mk('p', '', m.mode === 'ctp' ? 'Blau ' + m.score[0] + ' : ' + m.score[1] + ' Rot – ' + (MAP.points.length > 1 ? 'Punkte gehalten' : 'Punkt gehalten') : MODES[m.mode] && MODES[m.mode].ffa ? dmLimit + ' Kills – Runde beendet' : 'Messer-Kill – Runde beendet', el);
     const ol = mk('ol', '', '', el);
     rows.forEach((p, i) => mk('li', '', (i + 1) + '.  ' + p.name + '  ·  ' + (mode !== 'gungame' ? '' : 'Stufe ' + (p.lvl + 1) + '  ·  ') + p.kills + ' Kills', ol));
     mk('p', '', '', el).id = 'wincd';
@@ -2014,6 +2014,9 @@ function addArrow(o, v, mine, id, owner) {
   arrows.push({ p: o.slice(), v: v.slice(), d: [v[0] / sp, v[1] / sp, v[2] / sp], t0: now(), mine, id, owner, stuck: 0 });
 }
 function bowTick(t, dt, key, w, st, edge) {
+  // Anlegen: beim Spannen kommt der Bogen hoch vors Auge (ohne Zoom – der kommt nur mit Rechtsklick), nach dem Schuss kurz oben bleiben
+  const up = me.drawing || (mouseDown && me.ammo[me.slot] > 0 && !me.reload) || t - me.fireT < 0.35;
+  me.bowUp = clamp((me.bowUp || 0) + (up ? dt / 0.16 : -dt / 0.32), 0, 1);
   if (me.reload) { me.draw = 0; me.drawing = false; return; }
   if (me.ammo[me.slot] <= 0) {
     me.draw = 0; me.drawing = false;
@@ -2088,7 +2091,7 @@ function drawArrows() {
   }
 }
 // Bogenmodell: Griffstück im Ursprung, Wurfarme nach oben/unten, Sehne hinten (+z), Pfeil zeigt nach -z
-function drawBowModel(P, dr, arrow, emis, F) {
+function drawBowModel(P, dr, arrow, emis, F, vm) {
   const wood = F ? F.c : [0.45, 0.27, 0.13], wm = F ? F.m : 30;
   const L = 0.6 - 0.05 * dr, zt = BOW.BRACE + 0.08 * dr, nz = BOW.BRACE + BOW.PULL * dr;
   const pt = (x, y, z) => M.pt(P, x, y, z), sc = Math.hypot(P[0], P[1], P[2]);
@@ -2106,7 +2109,7 @@ function drawBowModel(P, dr, arrow, emis, F) {
   }
   if (arrow) {
     const ax = 0.014, n0 = pt(ax, 0.01, nz), n1 = pt(ax, 0.01, nz - 0.74);
-    drawPrim(limbM(n0, n1, 0.0045 * sc), PRIM.cyl, [0.62, 0.5, 0.33], emis, 30);
+    drawPrim(limbM(n0, n1, (vm ? 0.008 : 0.0045) * sc), PRIM.cyl, [0.62, 0.5, 0.33], emis, 30); // in der Ego-Ansicht dicker, sonst ist der Schaft kaum zu sehen
     drawPrim(limbM(pt(ax, 0.01, nz - 0.72), pt(ax, 0.01, nz - 0.8), 0.011 * sc), PRIM.rbox, K.steel2, emis, 14);
     drawPrim(limbM(pt(ax, 0.01, nz - 0.03), pt(ax, 0.01, nz - 0.13), 0.015 * sc), PRIM.rbox, [0.8, 0.16, 0.1], emis, 30);
   }
@@ -2123,14 +2126,15 @@ function drawSwordModel(P, emis, F) {
 }
 // Ego-Ansicht des Bogens: links gekantet gehalten, rechte Hand an der Sehne, beim Nachlegen holt sie einen Pfeil
 function drawBowVM(t, camW) {
-  const a = smooth(me.ads), d = smooth(me.draw || 0), sw = smooth((t - me.switchT) / 0.3), spr = smooth(me.sprintT), sl = smooth(me.slideK || 0) * (1 - 0.8 * a);
+  const a = smooth(Math.max(me.ads, me.bowUp || 0)), d = smooth(me.draw || 0), sw = smooth((t - me.switchT) / 0.3), spr = smooth(me.sprintT) * (1 - a), sl = smooth(me.slideK || 0) * (1 - 0.8 * a);
   const hs = Math.hypot(me.v[0], me.v[2]) / PLAYER.RUN, bobK = 1 - 0.85 * a;
-  let x = lerp(-0.11, -0.045, a) + Math.sin(me.bob) * 0.008 * hs * bobK + me.swayX * (1 - 0.8 * a) - 0.03 * spr;
-  let y = lerp(-0.12, -0.05, a) + Math.abs(Math.cos(me.bob)) * 0.009 * hs * bobK + me.swayY * (1 - 0.8 * a) - (1 - sw) * 0.3 - 0.07 * spr;
+  // Ruhehaltung: Bogen tief und schräg an der Seite. Angelegt: vor dem Gesicht, Pfeil parallel zur Blickrichtung (zeigt so aufs Fadenkreuz)
+  let x = lerp(-0.13, -0.062, a) + Math.sin(me.bob) * 0.008 * hs * bobK + me.swayX * (1 - 0.8 * a) - 0.03 * spr;
+  let y = lerp(-0.19, -0.042, a) + Math.abs(Math.cos(me.bob)) * 0.009 * hs * bobK + me.swayY * (1 - 0.8 * a) - (1 - sw) * 0.3 - 0.07 * spr;
   const z = -0.62 + 0.03 * d;
   if (d > 0.98) { x += Math.sin(t * 23) * 0.0015; y += Math.sin(t * 17) * 0.0015; } // Zittern bei voller Spannung
   let m = M.mul(camW, M.trans(x, y, z));
-  m = M.mul(M.mul(m, M.rotZ(lerp(0.55, 0.15, a) + 0.25 * spr + 0.14 * sl)), M.rotY(lerp(0.32, 0.07, a)));
+  m = M.mul(M.mul(M.mul(m, M.rotZ(lerp(0.75, 0.16, a) + 0.25 * spr + 0.14 * sl)), M.rotY(lerp(0.38, 0, a))), M.rotX(lerp(-0.16, 0, a)));
   m = M.box(m, 0, 0, 0, VMS * 0.8, VMS * 0.8, VMS * 0.8);
   const r = me.reload, has = me.ammo[me.slot] > 0;
   let arrow = has, rh = [0.012, -0.005, BOW.BRACE + BOW.PULL * d + 0.02];
@@ -2140,7 +2144,7 @@ function drawBowVM(t, camW) {
     arrow = k > 0.6;
   }
   const mine = players.get(myId), sleeve = mine ? mine.col : K.dark2;
-  drawWeapon(m, 'bow', null, { draw: d, arrow }, 0, null, me.lo.skin && me.lo.skin.bow);
+  drawWeapon(m, 'bow', null, { draw: d, arrow, vm: true }, 0, null, me.lo.skin && me.lo.skin.bow);
   bowArm(m, camW, [-0.005, -0.012, 0.016], [-0.26, -0.38, 0.06], sleeve);
   bowArm(m, camW, rh, [0.24, -0.36, 0.1], sleeve);
 }
@@ -2301,6 +2305,7 @@ function ksHud() {
 // ------------------------------------------------- Schnellangriff mit dem Messer (Taste V)
 function quickKnife(t) {
   if (!me.alive || gameState !== 'play' || chatOpen || (me.veh && mySeat() !== 'ride')) return;
+  if (!S.slotWeapon(mode, me.lvl, me.lo, 2)) { setSlot(me.slot === 1 ? 0 : 1, t); return; } // ohne Messer (Bogenschützen): zwischen Bogen und Schwert wechseln
   if (me.emote) endEmote();
   if (t - me.swingT < 0.5) return;
   if (me.slot !== 2 && curKey() !== 'knife') {
@@ -2674,7 +2679,7 @@ function touchHud() {
   set('t_ads', foot || ride, me.adsWant); set('t_reload', foot || ride); set('t_swap', foot || ride);
   set('t_crouch', foot, keys.has('KeyC')); set('t_jump', foot || vk === 'drive');
   $('t_jump').lastChild.textContent = vk === 'drive' ? 'Bremse' : 'Sprung';
-  set('t_nade', foot || ride); $('t_nade').classList.toggle('off', me.nades.he + me.nades.flash + me.nades.smoke <= 0);
+  set('t_nade', (foot || ride) && !MODES[mode].arch); $('t_nade').classList.toggle('off', me.nades.he + me.nades.flash + me.nades.smoke <= 0);
   set('t_tool', (foot || ride) && !!toolKey()); $('t_tool').classList.toggle('off', !toolCan());
   set('t_knife', foot); set('t_emote', foot);
   set('t_shop', mode === 'zombies' || mode === 'range');
@@ -2857,7 +2862,7 @@ $('botdel').addEventListener('click', () => { send({ t: 'bot', n: -1 }); setTime
 $('skill').addEventListener('change', e => send({ t: 'skill', n: +e.target.value }));
 
 // ---------------------------------------------------------------- Loadout
-function editKeys() { return mode === 'gungame' || mode === 'zombies' ? LADDER.filter(k => k !== 'knife') : [LO.draft.p, LO.draft.s]; }
+function editKeys() { return mode === 'bogen' ? ['bow', 'sword'] : mode === 'gungame' || mode === 'zombies' ? LADDER.filter(k => k !== 'knife') : [LO.draft.p, LO.draft.s]; }
 // ----------------------------------------------------------- Glückspaket
 const css = c => 'rgb(' + c.map(v => Math.round(clamp(v, 0, 1) * 255)).join(',') + ')';
 function finishCss(F) {
@@ -2932,7 +2937,7 @@ $('pkequip').addEventListener('click', () => {
 function openLoadout(m) {
   if (m === 'spawn' && gameState === 'lobby') return;
   LO.open = true; LO.mode = m; LO.draft = S.sanitizeLoadout(JSON.parse(JSON.stringify(savedLo)));
-  const k = mode === 'gungame' ? LADDER[Math.min(me.lvl, LADDER.length - 2)] : mode === 'zombies' ? (me.lo && me.lo.zp) || 'pistol' : LO.draft.p;
+  const k = mode === 'bogen' ? 'bow' : mode === 'gungame' ? LADDER[Math.min(me.lvl, LADDER.length - 2)] : mode === 'zombies' ? (me.lo && me.lo.zp) || 'pistol' : LO.draft.p;
   LO.edit = k;
   releaseMouse(); closeChat();
   $('pause').classList.remove('on');
@@ -2990,7 +2995,8 @@ function statBars(parent, k, a) {
 function renderLoadout() {
   const d = LO.draft, body = $('lobody'); body.textContent = '';
   $('losub').textContent = MODES[mode].n + ' · ' + MAPS[mapId].n + (LO.mode === 'edit' ? ' · gilt ab dem nächsten Spawn' : '');
-  if (mode !== 'gungame' && mode !== 'zombies') {
+  if (mode === 'bogen') { mk('h3', '', 'Bogenschützen', body); mk('p', 'dim', 'Alle tragen den Jagdbogen (Primär) und das Langschwert (Sekundär) – sonst nichts. Bogen spannen (Linksklick halten) legt ihn an, Rechtsklick zoomt zusätzlich. Taste V wechselt schnell zwischen Bogen und Schwert.', body); }
+  else if (mode !== 'gungame' && mode !== 'zombies') {
     mk('h3', '', 'Primärwaffe', body);
     const c1 = mk('div', 'cards', '', body);
     for (const k of S.PRIMARY) weaponCard(c1, k, d.p === k, () => { d.p = k; LO.edit = k; renderLoadout(); });
@@ -2998,7 +3004,7 @@ function renderLoadout() {
     const c2 = mk('div', 'cards', '', body);
     for (const k of S.SECONDARY) weaponCard(c2, k, d.s === k, () => { d.s = k; LO.edit = k; renderLoadout(); });
   } else mk('div', 'sub', mode === 'zombies' ? 'Zombies: Waffen kaufst du im Spiel mit Coins (Taste B). Rüste hier schon die Aufsätze für jede Waffe aus.' : 'Gun Game: Deine Stufe bestimmt die Waffe. Rüste hier die Aufsätze für jede Stufe aus.', body);
-  if (mode !== 'gungame') { // Werkzeug-Slot
+  if (mode !== 'gungame' && mode !== 'bogen') { // Werkzeug-Slot
     mk('h3', '', 'Werkzeug (Taste T)', body);
     const c3 = mk('div', 'cards', '', body);
     for (const k of S.TOOL_KEYS) {
@@ -3268,6 +3274,7 @@ function fillSel(el, obj, skip) { if (el.options.length) return; for (const k in
 function renderLobby() {
   const lead = LB.host === myId, hostP = players.get(LB.host);
   fillSel($('lbmode'), MODES, x => x.practice); fillSel($('lbmap'), MAPS, x => x.hidden);
+  { const MM = MODES[LB.mode] && MODES[LB.mode].maps; for (const o of $('lbmap').options) o.disabled = !!(MM && !MM.includes(o.value)); }
   $('lbmode').value = LB.mode; $('lbmap').value = LB.map; $('lbskill').value = LB.skill; $('lbbots').textContent = LB.bots;
   const coop = !!(MODES[LB.mode] && MODES[LB.mode].coop);
   for (const id of ['lbmode', 'lbmap', 'lbskill', 'lbbotadd', 'lbbotdel']) $(id).disabled = !lead;
@@ -3332,7 +3339,7 @@ function buildLadder() {
 function renderSB() {
   const el = $('sb'); el.textContent = '';
   const h = mk('h2', '', MODES[mode].n.toUpperCase(), el);
-  mk('span', '', players.size + ' Spieler · ' + MAPS[mapId].n + ' · ' + (mode === 'zombies' ? 'Welle ' + ZB.wave + ' · gemeinsam überleben' : mode === 'range' ? 'Übung' : mode === 'ctp' ? 'Ziel: ' + dmLimit + ' Punkte' : mode === 'dm' ? 'Ziel: ' + dmLimit + ' Kills' : 'Ziel: Stufe ' + LADDER.length + ' + Messer-Kill (' + KPL + ' Kills je Stufe)'), h);
+  mk('span', '', players.size + ' Spieler · ' + MAPS[mapId].n + ' · ' + (mode === 'zombies' ? 'Welle ' + ZB.wave + ' · gemeinsam überleben' : mode === 'range' ? 'Übung' : mode === 'ctp' ? 'Ziel: ' + dmLimit + ' Punkte' : MODES[mode].ffa ? 'Ziel: ' + dmLimit + ' Kills' : 'Ziel: Stufe ' + LADDER.length + ' + Messer-Kill (' + KPL + ' Kills je Stufe)'), h);
   if (teamMode()) { // zwei Tabellen, eine pro Team
     [0, 1].forEach(tm => {
       const hd = mk('h3', 'sbteam', 'Team ' + TEAMS[tm].n + '  ·  ' + CP.score[tm] + ' Punkte' + (MAP.points.length > 1 ? '  ·  hält ' + CP.pts.filter(q => q.owner === tm).length + ' Punkte' : cpPt(0).owner === tm ? '  ·  hält den Punkt' : ''), el); hd.style.color = TEAMS[tm].css;
@@ -3403,7 +3410,7 @@ function hud(t, dt) {
   else setTxt('sub', t < me.protUntil && me.alive ? 'Spawnschutz' : '');
   if (gameState === 'end') { const c = $('wincd'); if (c) c.textContent = 'Nächste Runde in ' + Math.max(0, Math.ceil(fx.winUntil - t)) + ' s'; }
   let lead = null;
-  for (const p of players.values()) if (!lead || (mode === 'dm' ? p.kills > lead.kills : (p.lvl > lead.lvl || (p.lvl === lead.lvl && p.kills > lead.kills)))) lead = p;
+  for (const p of players.values()) if (!lead || (MODES[mode].ffa ? p.kills > lead.kills : (p.lvl > lead.lvl || (p.lvl === lead.lvl && p.kills > lead.kills)))) lead = p;
   const mine = players.get(myId), myKills = mine ? mine.kills : 0;
   if (mode === 'zombies') {
     const nx = Math.max(0, Math.ceil(ZB.next - t));
@@ -3420,8 +3427,8 @@ function hud(t, dt) {
     const myTeam = mine ? mine.team : 0, hp = cpHere();
     setTxt('topbar', 'Ziel ' + dmLimit + ' Punkte   ·   Du bist Team ' + TEAMS[myTeam].n + (hp >= 0 ? '   ·   Du stehst auf ' + (MAP.points.length > 1 ? 'Punkt ' + MAP.points[hp][5] + ' (' + MAP.points[hp][4] + ')' : 'dem Punkt') : ''));
     cpHud(myTeam);
-  } else setTxt('topbar', (mode === 'dm' ? 'Kills ' + myKills + '/' + dmLimit : 'Stufe ' + (me.lvl + 1) + '/' + LADDER.length + (me.lvl < LADDER.length - 1 ? ' · ' + me.prog + '/' + KPL + ' Kills' : '')) +
-    (lead ? '   ·   Führt: ' + (lead.id === myId ? 'DU' : lead.name) + ' (' + (mode === 'dm' ? lead.kills + ' Kills' : 'Stufe ' + (lead.lvl + 1)) + ')' : ''));
+  } else setTxt('topbar', (MODES[mode].ffa ? 'Kills ' + myKills + '/' + dmLimit : 'Stufe ' + (me.lvl + 1) + '/' + LADDER.length + (me.lvl < LADDER.length - 1 ? ' · ' + me.prog + '/' + KPL + ' Kills' : '')) +
+    (lead ? '   ·   Führt: ' + (lead.id === myId ? 'DU' : lead.name) + ' (' + (MODES[mode].ffa ? lead.kills + ' Kills' : 'Stufe ' + (lead.lvl + 1)) + ')' : ''));
   setDisp('cpbar', teamMode() ? 'flex' : 'none');
   let tag = '';
   if (me.alive && fl < 0.3) {
@@ -4061,7 +4068,7 @@ function netSend(t) {
   if (!me.alive || t - lastSend < 1 / 30) return;
   lastSend = t;
   const r = v => Math.round(v * 100) / 100, r3 = v => Math.round(v * 1000) / 1000, v = myVeh(), vk = v ? seatKind(v, me.veh.s) : '';
-  const m = { t: 's', p: [r(me.p[0]), r(me.p[1]), r(me.p[2])], y: r3(me.emote ? me.emote.yaw : vk === 'drive' ? v.yaw + clamp(me.vcam, -1.2, 1.2) : me.yaw), x: me.emote ? 0 : r3(me.pitch), f: (me.emote ? 32 : 0) | (me.crouch ? 1 : 0) | (me.ads > 0.5 ? 2 : 0) | (me.onGround ? 0 : 4) | (me.reload ? 8 : 0) | (me.slide ? 16 : 0), w: vk && vk !== 'ride' ? 0 : me.slot };
+  const m = { t: 's', p: [r(me.p[0]), r(me.p[1]), r(me.p[2])], y: r3(me.emote ? me.emote.yaw : vk === 'drive' ? v.yaw + clamp(me.vcam, -1.2, 1.2) : me.yaw), x: me.emote ? 0 : r3(me.pitch), f: (me.emote ? 32 : 0) | (me.crouch ? 1 : 0) | (me.ads > 0.5 || me.drawing ? 2 : 0) | (me.onGround ? 0 : 4) | (me.reload ? 8 : 0) | (me.slide ? 16 : 0), w: vk && vk !== 'ride' ? 0 : me.slot };
   if (vk === 'drive') m.vh = [r(v.p[0]), r(v.p[1]), r(v.p[2]), r3(v.yaw), r3(v.pitch), r3(v.roll), r(v.spd)];
   if (vk === 'gun') m.ta = [r3(v.ty), r3(v.tp)];
   send(m);
