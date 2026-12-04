@@ -10,6 +10,7 @@ Ein 3D-Shooter im Stil von CS, der komplett im Browser läuft. Über **GitHub Pa
 - **Spielerfiguren:** Soldaten aus runden Formen mit Tarnmuster in der Spielerfarbe, Plattenträger mit Magazintaschen, Rucksack, Armbinde, Helm mit Schutzbrille; Arme greifen per IK an die Waffe, Beine laufen mit Kniegelenken, eigene Posen für Ducken, Springen und Rutschen
 - **Grafik:** Low-Poly-Stil mit flächigen Materialien, Echtzeit-Schatten, spiegelnde Fenster, Himmel mit Wolken, drei Qualitätsstufen (Standard: Mittel)
 - **Utility:** HE-, Blend- und Rauchgranate, Medipacks
+- **News im Hauptmenü:** Neben dem Menü stehen die Neuerungen der letzten zwei Updates (Daten in `NEWS` in game.js – bei jedem Update oben einen Eintrag einfügen, der älteste fällt weg)
 - **Werkzeug-Slot (Taste T):** Medipack, Munitionspaket, Claymore, Panzermine oder Raketenwerfer – im Loadout wählbar
 - **Fahrzeuge auf Küstenland:** ziviles Quad (Fahrer + Beifahrer) und Militär-Quad mit drehbarem MG auf der Ladefläche, das ein zweiter Spieler bedient
 - **Belohnung:** Wer eine Runde gewinnt, öffnet ein Glückspaket mit einem zufälligen Waffen-Skin

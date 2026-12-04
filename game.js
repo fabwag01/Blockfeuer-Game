@@ -4153,6 +4153,39 @@ applyCfg('stadt', 'gungame', 25);
 setupShadow();
 loadModels().then(() => { if (MD.ok) { buildWorld(); setupLight(); } });
 // Testzugriff für die Konsole
+// News-Feed im Hauptmenü: die letzten zwei Updates (bei jedem neuen Update oben einfügen, das älteste entfernen)
+// k: n = Neu, v = Verbessert, f = Behoben
+const NEWS = [
+  { t: 'Laserschwert & Zombie-Update', d: '04.12.2026', items: [
+    ['n', 'Laserschwert-Skins für das Langschwert: Blau, Grün, Rot und Violett – sofort im Loadout unter „Skin“ wählbar, mit leuchtender Klinge und Summ-Klang.'],
+    ['n', 'Zombies: Barrikaden an allen Zaunlücken. Zombies reißen sie ein, mit E halten nagelst du sie wieder zu (+10 Coins pro Brett).'],
+    ['n', 'Zombies: Explodierer ab Welle 4 und der Boss „Schlächter“ in jeder 5. Welle.'],
+    ['n', 'Zombies: Power-ups – Max. Munition, Insta-Kill, Doppelte Coins und Atombombe.'],
+    ['n', 'Zombies: Werkstatt im Südosten der Tankstelle mit der Wunderkiste (950 Coins für eine zufällige Waffe).'],
+    ['f', 'Zombies bleiben nicht mehr am Spawn hängen – Wellen enden wieder zuverlässig.'],
+    ['f', 'Beim Springen an Bordsteinen, Stufen oder Hängen bleibt man nicht mehr in der Luft stehen und verliert keinen Schwung mehr.']
+  ] },
+  { t: 'Bogenschützen', d: '04.12.2026', items: [
+    ['n', 'Neuer Modus Bogenschützen: jeder gegen jeden nur mit Jagdbogen und Langschwert auf Altstadt oder Wüstendorf – 25 Kills gewinnen.'],
+    ['v', 'Der Bogen wird beim Spannen angelegt (hoch vors Gesicht, Pfeil aufs Fadenkreuz), Rechtsklick zoomt zusätzlich.'],
+    ['v', 'Andere Spieler sehen jetzt, wenn du den Bogen spannst.'],
+    ['n', 'Bots schießen echte Pfeile mit Flugbahn und Vorhalt und ziehen aus der Nähe das Schwert.'],
+    ['n', 'Taste V wechselt im Bogenmodus schnell zwischen Bogen und Schwert.']
+  ] }
+];
+function renderNews() {
+  const el = $('news'); if (!el) return;
+  el.textContent = '';
+  mk('h2', '', 'Neuigkeiten', el);
+  NEWS.slice(0, 2).forEach((u, i) => {
+    const box = mk('div', 'upd', '', el), h = mk('div', 'uhead', '', box);
+    mk('b', '', u.t, h); if (i === 0) mk('span', 'new', 'NEU', h);
+    mk('div', 'date', 'Update vom ' + u.d, box);
+    const ul = mk('ul', '', '', box);
+    for (const [k, txt] of u.items) { const li = mk('li', '', '', ul); mk('i', k, k === 'n' ? 'Neu' : k === 'v' ? 'Besser' : 'Behoben', li); mk('span', '', txt, li); }
+  });
+}
+renderNews();
 // Steuerung: gespeicherte Wahl, sonst Touch auf Geräten ohne Maus (iPad)
 setCtl(store.get('ctl', '') || (detectTouch() ? 'touch' : 'mouse'), false);
 window.BF = { me, players, VH, GADS, rockets: () => rockets, useVehKey, mySeat, vehCam, arrows: () => arrows, KM, LO, PK, NET, SH, gl, PW, MD, ZM, GUN, verts: () => [solidVerts, allVerts], RG, ZB, rangeRay, eyePos, setT: (k, v) => { me[k] = v; }, state: () => ({ joined, gameState, locked, softLock, myId, mode, mapId }), send, debugLock(v) { setLocked(v); }, startReload, openLoadout, confirmLoadout, stOf, cam, startGame };
