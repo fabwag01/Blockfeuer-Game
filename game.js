@@ -395,7 +395,7 @@ function zPose(T, clip, tt, out) {
 }
 function clipLen(T, clip) { const c = T.clips[clip]; return c ? c.n / c.fps : 1; }
 // Zombie-Typ (Server: 0 Schlurfer, 1 Renner, 2 Brocken) -> Modell
-function zModel(z) { return z.type === 1 ? 'ribcage' : z.type === 2 ? 'arm' : (Math.floor(z.seed * 3.7) % 3 === 0 ? 'chubby' : 'basic'); }
+function zModel(z) { return z.type === 1 ? 'ribcage' : z.type === 2 || z.type === 4 ? 'arm' : z.type === 3 ? 'chubby' : (Math.floor(z.seed * 3.7) % 3 === 0 ? 'chubby' : 'basic'); }
 // welcher Clip gerade läuft (mit kurzer Überblendung beim Wechsel)
 function zAnim(z, t, dead) {
   const T = ZM.t[zModel(z)];
@@ -445,8 +445,11 @@ function drawZombiesGL(t, shadow, U) {
     gl.uniform4fv(P.u['uJ[0]'], ZM.tmp.subarray(0, T.nj * 12));
     if (!shadow) {
       const h = (z.seed * 13.37) % 1, tint = 0.86 + h * 0.26;
-      gl.uniform3f(P.u.uTint, tint, 0.9 + (1 - h) * 0.15, tint * 0.95);
-      gl.uniform1f(P.u.uEmis, !dead && t - (z.flash || -9) < 0.08 ? 0.45 : 0);
+      if (z.type === 3) gl.uniform3f(P.u.uTint, 1.35, 0.72, 0.42);      // Explodierer: aufgebläht, glühend
+      else if (z.type === 4) gl.uniform3f(P.u.uTint, 0.85, 0.42, 0.4);  // Schlächter: dunkelrot
+      else gl.uniform3f(P.u.uTint, tint, 0.9 + (1 - h) * 0.15, tint * 0.95);
+      const glow = z.type === 3 && !dead ? 0.18 + 0.16 * Math.sin(t * 9 + z.seed) : 0;
+      gl.uniform1f(P.u.uEmis, !dead && t - (z.flash || -9) < 0.08 ? 0.45 : glow);
     }
     gl.drawElements(gl.TRIANGLES, T.ni, gl.UNSIGNED_SHORT, T.io);
   };
@@ -889,6 +892,8 @@ const Snd = (() => {
       noise(o, t, 0.03, 6000, 3000, p[2] * 0.5, 'highpass');
     }),
     knife: A((t, pos) => { const o = out(pos, 20); if (o) noise(o, t, 0.16, 900, 4500, 0.35, 'bandpass'); }),
+    saber: A((t, pos) => { const o = out(pos, 30); if (!o) return; tone(o, t, 0.32, 95, 150, 0.22, 'sawtooth'); tone(o, t, 0.3, 190, 300, 0.1, 'square'); noise(o, t, 0.25, 300, 1400, 0.12, 'bandpass'); }),
+    saberOn: A(t => { const o = out(); tone(o, t, 0.45, 60, 130, 0.2, 'sawtooth'); noise(o, t, 0.35, 200, 2200, 0.1, 'bandpass'); }),
     sword: A((t, pos) => { const o = out(pos, 24); if (!o) return; noise(o, t, 0.28, 500, 3200, 0.42, 'bandpass'); tone(o, t + 0.02, 0.2, 2400, 1900, 0.03, 'sine'); }),
     bow: A((t, pos, k) => { const o = out(pos, 40); if (!o) return; k = k || 1; tone(o, t, 0.22, 210, 130, 0.35 * k, 'triangle'); noise(o, t, 0.12, 2600, 900, 0.22 * k, 'bandpass'); }),
     bowDraw: A(t => { const o = out(); noise(o, t, 0.45, 380, 760, 0.07, 'bandpass'); }),
@@ -929,6 +934,10 @@ const Snd = (() => {
     tick: A(t => { const o = out(); tone(o, t, 0.03, 1900, 1400, 0.09, 'square'); }),
     groan: A((t, pos, deep) => { const o = out(pos, 30); if (!o) return; const f = deep ? 70 : rnd(95, 140); tone(o, t, rnd(0.6, 1.1), f, f * 0.7, 0.35, 'sawtooth'); noise(o, t, 0.8, 500, 200, 0.12, 'lowpass'); }),
     zatk: A((t, pos) => { const o = out(pos, 22); if (o) { noise(o, t, 0.18, 1800, 400, 0.4, 'bandpass'); tone(o, t, 0.25, 160, 80, 0.3, 'sawtooth'); } }),
+    plank: A((t, pos) => { const o = out(pos, 30); if (!o) return; noise(o, t, 0.22, 700, 180, 0.6, 'lowpass'); tone(o, t, 0.12, 140, 90, 0.25, 'square'); }),
+    hammer: A((t, pos) => { const o = out(pos, 25); if (!o) return; for (let i = 0; i < 2; i++) { tone(o, t + i * 0.13, 0.05, 900, 600, 0.25, 'square'); noise(o, t + i * 0.13, 0.05, 3000, 1500, 0.2, 'bandpass'); } }),
+    power: A(t => { const o = out(); [392, 494, 587, 784, 988].forEach((f, i) => tone(o, t + 0.06 * i, 0.22, f, f * 1.01, 0.12, 'sine')); }),
+    boxJingle: A((t, pos) => { const o = out(pos, 40); if (!o) return; [659, 784, 880, 1047, 880, 1319].forEach((f, i) => tone(o, t + 0.11 * i, 0.16, f, f, 0.1, 'triangle')); }),
     coin: A(t => { const o = out(); tone(o, t, 0.06, 1320, 1320, 0.08, 'square'); tone(o, t + 0.05, 0.1, 1760, 1760, 0.08, 'square'); }),
     pack: A(t => { const o = out(); noise(o, t, 0.5, 300, 2000, 0.2, 'bandpass'); tone(o, t + 0.1, 0.3, 440, 660, 0.12, 'triangle'); }),
     reveal: A((t, r) => {
@@ -1017,6 +1026,7 @@ function setSlot(n, t) {
   else if (n >= 3) { if (me.nades[NADE_KEYS[n - 3]] <= 0) return; }
   else { if (!curKey(n)) return; if (n === 2 && curKey(0) === 'knife') return; }
   if (me.emote) endEmote();
+  if (S.slotWeapon(mode, me.lvl, me.lo, n) === 'sword' && me.lo && me.lo.skin && S.FINISHES[me.lo.skin.sword] && S.FINISHES[me.lo.skin.sword].laser) Snd.saberOn();
   me.lastSlot = me.slot; me.slot = n; me.switchT = t; me.reload = null; me.autoBack = 0; me.ads = 0; me.draw = 0; me.drawing = false; me.bowUp = 0;
   if (!SET.adsHold) me.adsWant = false;
   me.nextFire = Math.max(me.nextFire, t + 0.3);
@@ -1586,6 +1596,7 @@ function vehHud(t) {
     const n = nearVeh(3.3);
     if (n) { const f = prefSeat(n); pr = f < 0 ? vT(n).n + ' – besetzt' : 'E – ' + vT(n).n + ' (' + (f === 0 ? 'Fahrer' : seatKind(n, 1) === 'gun' ? 'MG-Schütze' : 'Beifahrer') + ')'; }
   }
+  if (!pr && !v && me.alive && gameState === 'play' && mode === 'zombies') { const n = zNear(); if (n) pr = n.k === 'box' ? 'E – Wunderkiste (' + S.ZBOX.cost + ' Coins)' : 'E halten – Barrikade nageln (+10 Coins)'; }
   setTxt('vprompt', pr); setDisp('vprompt', pr ? 'block' : 'none');
   // Werkzeug-Anzeige
   const tk = toolKey(), tt = tk ? 'T ' + S.TOOLS[tk].short + ' ×' + me.toolN : '';
@@ -1594,8 +1605,8 @@ function vehHud(t) {
   if (hc.tcls !== cls) { hc.tcls = cls; $('toolbox').className = cls; }
 }
 // ============================================================= Zombies (Client)
-const ZB = { wave: 0, phase: 0, left: 0, next: 0, list: new Map(), corpses: [], turrets: new Map(), coins: 0, groanT: 0 };
-function zClear() { ZB.wave = 0; ZB.phase = 0; ZB.left = 0; ZB.list.clear(); ZB.corpses = []; ZB.turrets.clear(); }
+const ZB = { wave: 0, phase: 0, left: 0, next: 0, list: new Map(), corpses: [], turrets: new Map(), coins: 0, groanT: 0, insta: 0, dbl: 0, drops: [], bars: [], useT: 0 };
+function zClear() { ZB.wave = 0; ZB.phase = 0; ZB.left = 0; ZB.list.clear(); ZB.corpses = []; ZB.turrets.clear(); ZB.drops = []; ZB.bars = []; ZB.insta = ZB.dbl = 0; }
 function zFill(sl) { const k = curKey(sl); if (!k || WEAPONS[k].melee) { me.res[sl] = 0; return; } me.res[sl] = k === 'bow' ? 30 : stOf(k).mag * 5; }
 const NET = {
   welcome(m, t) {
@@ -1647,7 +1658,8 @@ const NET = {
   leave(m) { const p = players.get(m.id); if (p) { chatLine(null, p.name + ' hat das Spiel verlassen'); players.delete(m.id); } },
   snap(m, t) {
     if (m.zs) {
-      ZB.wave = m.zs[0]; ZB.phase = m.zs[1]; ZB.left = m.zs[2]; ZB.next = t + m.zs[3];
+      ZB.wave = m.zs[0]; ZB.phase = m.zs[1]; ZB.left = m.zs[2]; ZB.next = t + m.zs[3]; ZB.insta = m.zs[4] ? t + m.zs[4] : 0; ZB.dbl = m.zs[5] ? t + m.zs[5] : 0;
+      if (m.zd) ZB.drops = m.zd; if (m.zb) ZB.bars = m.zb;
       const seen = new Set();
       for (const e of m.z || []) {
         seen.add(e[0]); let z = ZB.list.get(e[0]);
@@ -1677,7 +1689,7 @@ const NET = {
   shot(m, t) {
     const p = players.get(m.id); if (!p || !p.alive) return;
     p.fireT = t; p.protUntil = 0;
-    if (WEAPONS[m.w] && WEAPONS[m.w].melee) { if (m.w === 'sword') Snd.sword(p.pos); else Snd.knife(p.pos); return; }
+    if (WEAPONS[m.w] && WEAPONS[m.w].melee) { if (m.w === 'sword') { const F = p.lo && p.lo.skin && S.FINISHES[p.lo.skin.sword]; if (F && F.laser) Snd.saber(p.pos); else Snd.sword(p.pos); } else Snd.knife(p.pos); return; }
     if (m.a && m.a.rk && Array.isArray(m.a.o) && Array.isArray(m.a.v)) { rockets.push({ id: 0, p: m.a.o.slice(), v: m.a.v.slice(), mine: false, t0: t, owner: p.id }); Snd.rocket(m.a.o); setFlash(m.a.o, t, 2); return; }
     const rd = RIDE.get(p.id);
     if (m.w === 'vmg' && rd && rd.v.k === 'mquad') { const o = M.pt(turretM(rd.v), 0, 0.03, -0.95); rd.v.fireT = t; for (const e of m.e) { addTracer(o, e); impactFx(e, null); } Snd.shot('lmg', o, false); setFlash(o, t, 0.7); return; }
@@ -1707,8 +1719,12 @@ const NET = {
       me.ammo[sl] = stOf(k).mag; zFill(sl); me.reload = null; me.slot = -1; setSlot(sl, now());
     }
     if (kind === 'ammo') { zFill(0); zFill(1); }
-    announce('Gekauft', it ? it.n : '', 1.2); renderShop();
+    if (m.box) { const w = WEAPONS[m.id.slice(2)]; announce('Wunderkiste', w ? w.name : '', 2); } else announce('Gekauft', it ? it.n : '', 1.2);
+    renderShop();
   },
+  zbar(m) { ZB.bars[m.id] = m.hp; const b = MAP.zbars && MAP.zbars[m.id]; if (b) { const p = [b.p[0], 1, b.p[1]]; if (m.fix) Snd.hammer(p); else Snd.plank(p); } },
+  zpow(m) { const P = S.ZPOW[m.k]; if (!P) return; const by = players.get(m.by); announce(P.n + '!', P.d + (by ? ' · eingesammelt von ' + (m.by === myId ? 'dir' : by.name) : ''), 2.4); Snd.power(); if (m.k === 'nuke') me.shake = Math.max(me.shake, 0.6); },
+  zboxo(m) { const p = players.get(m.by); if (m.by !== myId && p && WEAPONS[m.w]) chatLine(null, p.name + ' zieht aus der Wunderkiste: ' + WEAPONS[m.w].name); if (MAP.zbox) { Snd.boxJingle([MAP.zbox[0], 1, MAP.zbox[1]]); for (let i = 0; i < 24; i++) parts.push({ p: [MAP.zbox[0] + rnd(-0.4, 0.4), 1, MAP.zbox[1] + rnd(-0.8, 0.8)], v: [rnd(-0.6, 0.6), rnd(1.5, 3.5), rnd(-0.6, 0.6)], life: 1, max: 1, s0: 0.08, s1: 0.02, c: [0.4, 0.8, 1], a: 0.9, add: true, soft: 0.3, g: 1 }); } },
   zwave(m) { announce('Welle ' + m.n, m.count + ' Zombies kommen!', 2.6); Snd.groan(null, true); },
   zbreak(m) { announce('Welle ' + m.n + ' überstanden!', '+' + m.bonus + ' Coins · 20 s Pause – B = Shop', 3.5); Snd.level(); },
   zdie(m, t) {
@@ -1768,6 +1784,7 @@ const NET = {
     if (m.nd) me.nades = { he: m.nd.he || 0, flash: m.nd.flash || 0, smoke: m.nd.smoke || 0 };
     if (typeof m.tn === 'number') me.toolN = m.tn;
     if (mode === 'zombies') { zFill(0); zFill(1); }
+    if (m.full) return; // Max. Munition: Ansage kommt mit 'zpow'
     Snd.magin(); announce('Munition aufgefüllt', m.owner && m.owner !== myId && players.get(m.owner) ? 'Paket von ' + players.get(m.owner).name : '', 1.2);
   },
   hp(m) { me.hp = m.hp; if (m.heal === 2) return; if (m.heal) { Snd.heal(); announce(mode === 'zombies' ? 'Geheilt' : '+50 HP', mode === 'zombies' ? 'Volle Gesundheit' : 'Medipack', 1.2); } },
@@ -1982,7 +1999,8 @@ function fireGun(t, key, w, st) {
 function knifeAttack(t, w) {
   me.nextFire = t + 60 / w.rpm; me.swingT = t; me.protUntil = 0;
   const sword = w.cls === 'sword';
-  if (sword) Snd.sword(); else Snd.knife();
+  const saber = sword && me.lo && me.lo.skin && S.FINISHES[me.lo.skin.sword] && S.FINISHES[me.lo.skin.sword].laser;
+  if (saber) Snd.saber(); else if (sword) Snd.sword(); else Snd.knife();
   const eye = eyePos(); let best = null;
   for (const off of sword ? [0, -0.16, 0.16, -0.32, 0.32, -0.48, 0.48] : [0, -0.14, 0.14, -0.28, 0.28]) {
     const b = basis(me.yaw + off, me.pitch);
@@ -2116,6 +2134,7 @@ function drawBowModel(P, dr, arrow, emis, F, vm) {
 }
 // Schwert: Griff im Ursprung, Klinge nach -z
 function drawSwordModel(P, emis, F) {
+  if (F && F.laser) { drawSaberModel(P, F); return; }
   const steel = F ? F.c : [0.8, 0.82, 0.86], sm = F ? F.m : 14, gold = [0.78, 0.6, 0.24];
   drawPrim(M.box(P, 0, 0, -0.5, 0.012, 0.055, 0.78, TMP), PRIM.rbox, steel, emis, sm);
   drawPrim(M.box(M.mul(M.mul(P, M.trans(0, 0, -0.89)), M.rotX(Math.PI / 4)), 0, 0, 0, 0.011, 0.039, 0.039, TMP), PRIM.rbox, steel, emis, sm);
@@ -2123,6 +2142,19 @@ function drawSwordModel(P, emis, F) {
   drawPrim(M.box(P, 0, 0, -0.1, 0.036, 0.22, 0.032, TMP), PRIM.rbox, gold, emis, 14);
   drawPrim(M.box(M.mul(P, M.rotX(Math.PI / 2)), 0, 0.0, 0, 0.034, 0.17, 0.034, TMP), PRIM.cyl, [0.2, 0.12, 0.07], emis, 33);
   drawPrim(M.box(P, 0, 0, 0.1, 0.05, 0.05, 0.05, TMP), PRIM.sph, gold, emis, 14);
+}
+// Laserschwert: Metallgriff mit Rillen, leuchtende Klinge (farbiger Mantel, heller Kern), leichtes Flackern
+function drawSaberModel(P, F) {
+  const sc = Math.hypot(P[0], P[1], P[2]), pt = z => M.pt(P, 0, 0, z), chrome = [0.78, 0.8, 0.84], dark = [0.1, 0.1, 0.11];
+  drawPrim(limbM(pt(0.13), pt(-0.15), 0.022 * sc), PRIM.cyl, chrome, 0, 19);
+  for (const z of [0.08, 0.04, 0.0, -0.04]) drawPrim(limbM(pt(z + 0.012), pt(z - 0.012), 0.025 * sc), PRIM.cyl, dark, 0, 33);
+  drawPrim(limbM(pt(-0.13), pt(-0.18), 0.028 * sc), PRIM.cyl, chrome, 0, 19);
+  drawPrim(M.box(P, 0.026, 0, -0.08, 0.012, 0.03, 0.03, TMP), PRIM.rbox, [0.8, 0.12, 0.1], 0.6, 0);
+  drawPrim(limbM(pt(0.13), pt(0.15), 0.019 * sc), PRIM.cyl, dark, 0, 33);
+  const fl = 0.93 + 0.07 * Math.sin(now() * 61) * Math.sin(now() * 23), L = -1.02;
+  drawPrim(limbM(pt(-0.18), pt(L), 0.03 * sc * fl), PRIM.cyl, F.c, 1, 0);
+  drawPrim(limbM(pt(-0.18), pt(L - 0.01), 0.016 * sc), PRIM.cyl, F.c2, 1, 0);
+  drawPrim(M.box(P, 0, 0, L, 0.06 * fl, 0.06 * fl, 0.06 * fl, TMP), PRIM.sph, F.c, 1, 0);
 }
 // Ego-Ansicht des Bogens: links gekantet gehalten, rechte Hand an der Sehne, beim Nachlegen holt sie einen Pfeil
 function drawBowVM(t, camW) {
@@ -2463,7 +2495,8 @@ function moveAxis(a, dt, h) {
   const c = S.collide(me.p[0], me.p[1], me.p[2], h);
   if (!c) { if (VH.size && vehBlocks(me.p[0], me.p[1], me.p[2], h)) { me.p[a] = old; me.v[a] = 0; } return; }
   const up = c.top - me.p[1];
-  if (me.onGround && up > 0 && up <= PLAYER.STEP + 0.001 && !S.collide(me.p[0], c.top, me.p[2], h)) { me.p[1] = c.top; return; }
+  // niedrige Kanten (Bordstein, Stufe, Geländeanstieg) auch im Sprung übersteigen – sonst bleibt man bei der Landung an der Kante hängen und verliert den Schwung
+  if (up > 0 && up <= PLAYER.STEP + 0.001 && !S.collide(me.p[0], c.top, me.p[2], h)) { me.p[1] = c.top; return; }
   me.p[a] = old; me.v[a] = 0;
 }
 // Rutschen: aus vollem Lauf (Sprint) Strg/C drücken -> flach über den Boden gleiten. Zielen und Schießen gehen dabei.
@@ -2666,7 +2699,7 @@ function touchHud() {
   if (!TOUCH.on || !$('touch').classList.contains('on')) return;
   const vk = mySeat(), inV = !!vk, w = curKey() ? WEAPONS[curKey()] : null;
   const prompt = $('vprompt').style.display === 'block' ? $('vprompt').textContent : '';
-  const useTxt = inV ? 'Aussteigen' : prompt && !/besetzt/.test(prompt) ? prompt.replace(/^E – /, '') : mode === 'range' ? 'Challenge' : '';
+  const useTxt = inV ? 'Aussteigen' : prompt && !/besetzt/.test(prompt) ? prompt.replace(/^E( halten)? – /, '') : mode === 'range' ? 'Challenge' : '';
   const ksTxt = me.ks && me.ks.length && !me.missile && gameState === 'play' ? S.STREAK_BY[me.ks[me.ks.length - 1]].name : '';
   const key = [vk, useTxt, ksTxt, toolCan(), me.nades.he + me.nades.flash + me.nades.smoke, keys.has('KeyC'), me.adsWant, mode, !!w && w.melee].join('|');
   if (hc.touch === key) return; hc.touch = key;
@@ -2750,7 +2783,7 @@ window.addEventListener('keydown', e => {
     case 'KeyV': quickKnife(t); break;
     case 'KeyF': useReward(t); break;
     case 'Digit7': if (me.emote) endEmote(); else if (!me.veh) startEmote(t); break;
-    case 'KeyE': if (useVehKey(t)) break; if (mode === 'range') rangeStart(t); break;
+    case 'KeyE': if (useVehKey(t)) break; if (mode === 'range') rangeStart(t); else if (mode === 'zombies') { const n = zNear(); if (n && n.k === 'box') send({ t: 'zbox' }); else zUseTick(t); } break;
     case 'KeyT': setSlot(6, t); break;
     case 'KeyX': if (me.veh && me.alive) switchSeat(t); break;
     case 'KeyB': if (mode === 'range') openLoadout('edit'); else if (mode === 'zombies') openShop(); break;
@@ -2869,6 +2902,7 @@ function finishCss(F) {
   const c = css(F.c), c2 = css(F.c2), c3 = css(F.c.map((v, i) => (v + F.c2[i]) / 2));
   switch (F.m) {
     case 17: return 'radial-gradient(circle at 22% 30%, ' + c2 + ' 0 17%, transparent 18%), radial-gradient(circle at 72% 62%, ' + c2 + ' 0 21%, transparent 22%), radial-gradient(circle at 45% 82%, ' + c3 + ' 0 15%, transparent 16%), radial-gradient(circle at 85% 15%, ' + c3 + ' 0 14%, transparent 15%), ' + c;
+    case 23: return 'linear-gradient(90deg, #333 0 22%, ' + c + ' 22% 30%, ' + c2 + ' 30% 92%, ' + c + ' 92%)';
     case 18: return 'repeating-linear-gradient(118deg, ' + c + ' 0 9px, ' + c2 + ' 9px 15px)';
     case 19: return 'linear-gradient(135deg, ' + c2 + ', ' + c + ' 38%, #fffc 50%, ' + c + ' 62%, ' + c2 + ')';
     case 20: return 'linear-gradient(100deg, ' + c + ', ' + c2 + ')';
@@ -3027,11 +3061,11 @@ function renderLoadout() {
   {
     const row = mk('div', 'attrow', '', body); mk('span', '', 'Skin', row);
     const right = mk('div', '', '', row), opts = mk('div', 'opts', '', right);
-    const owned = [...new Set(inv.filter(id => id.startsWith(k + ':')))];
+    const owned = [...new Set(inv.filter(id => id.startsWith(k + ':')).concat(Object.keys(S.FINISHES).filter(f => S.FINISHES[f].free && S.FINISHES[f].only.includes(k)).map(f => k + ':' + f)))];
     const cur = d.skin[k];
     mk('button', 'opt' + (!cur ? ' sel' : ''), 'Standard', opts).addEventListener('click', () => { delete d.skin[k]; renderLoadout(); });
     for (const id of owned) {
-      const inf = S.skinInfo(id), n = invCount(id);
+      const inf = S.skinInfo(id), n = inf.F.free ? 0 : invCount(id);
       const b = mk('button', 'opt skinopt' + (cur === inf.f ? ' sel' : ''), '', opts);
       mk('i', 'sw', '', b).style.background = finishCss(inf.F);
       b.appendChild(document.createTextNode(inf.F.n + (n > 1 ? ' ×' + n : '')));
@@ -3055,7 +3089,7 @@ function announce(big, small, dur) {
 function feed(k, v, w, hs, mine) {
   const d = mk('div', mine ? 'me' : '');
   const a = mk('span', '', k && k !== v ? k.name : '', d); if (k) a.style.color = k.css;
-  mk('span', 'w', '[' + (w === 'zombie' ? 'Zombie' : w === 'he' ? 'HE' : w === 'quad' ? 'Überfahren' : w === 'veh' ? 'Fahrzeug' : w === 'mine' ? 'Mine' : w === 'claymore' ? 'Claymore' : (WEAPONS[w] ? WEAPONS[w].short : S.STREAK_BY[w] ? S.STREAK_BY[w].short : w)) + ']', d);
+  mk('span', 'w', '[' + (w === 'zombie' ? 'Zombie' : w === 'zbomb' ? 'Explodierer' : w === 'he' ? 'HE' : w === 'quad' ? 'Überfahren' : w === 'veh' ? 'Fahrzeug' : w === 'mine' ? 'Mine' : w === 'claymore' ? 'Claymore' : (WEAPONS[w] ? WEAPONS[w].short : S.STREAK_BY[w] ? S.STREAK_BY[w].short : w)) + ']', d);
   if (hs) mk('span', 'hs', 'KOPF', d);
   const b = mk('span', '', v ? v.name : '?', d); if (v) b.style.color = v.css;
   const f = $('feed'); f.appendChild(d);
@@ -3183,8 +3217,46 @@ function drawTarget(g, t) {
   rings.forEach(([k, c], i) => drawBox(M.box(m, 0, g.r, 0.012 * i, 2 * g.r * k, 2 * g.r * k, 0.03, TMP), c, g.fixed ? 0.05 : 0.15));
 }
 
+// Barrikaden (Bretter je nach Zustand) und Power-ups auf dem Boden
+function drawZWorld(t) {
+  const bars = MAP.zbars || [];
+  bars.forEach((b, i) => {
+    const hp = ZB.bars[i] === undefined ? 6 : ZB.bars[i], out = Math.sign(b.ax === 'x' ? b.p[1] : b.p[0]) * 0.18;
+    for (let k = 0; k < hp; k++) {
+      const y = 0.32 + k * 0.36, tilt = ((i * 7 + k * 13) % 9 - 4) * 0.035;
+      const m = b.ax === 'x' ? M.mul(M.trans(b.p[0], y, b.p[1] + out), M.rotZ(tilt)) : M.mul(M.mul(M.trans(b.p[0] + out, y, b.p[1]), M.rotY(Math.PI / 2)), M.rotZ(tilt));
+      drawPrim(M.box(m, 0, 0, 0, 3.5, 0.2, 0.06, TMP), PRIM.rbox, k % 2 ? [0.5, 0.36, 0.22] : [0.44, 0.31, 0.19], 0, 7);
+      drawPrim(M.box(m, -1.3, 0, 0.035, 0.05, 0.05, 0.02, TMP), PRIM.rbox, [0.6, 0.6, 0.62], 0, 14);
+      drawPrim(M.box(m, 1.3, 0, 0.035, 0.05, 0.05, 0.02, TMP), PRIM.rbox, [0.6, 0.6, 0.62], 0, 14);
+    }
+  });
+  const KEYS = ['max', 'insta', 'double', 'nuke'];
+  for (const d of ZB.drops) {
+    const P = S.ZPOW[KEYS[d[1]]]; if (!P) continue;
+    const y = d[3] + 0.9 + Math.sin(t * 3 + d[0]) * 0.12, m = M.mul(M.trans(d[2], y, d[4]), M.rotY(t * 2 + d[0]));
+    if (d[1] === 0) { drawPrim(M.box(m, 0, 0, 0, 0.5, 0.32, 0.32, TMP), PRIM.rbox, [0.3, 0.36, 0.22], 0.2, 0); drawPrim(M.box(m, 0, 0.17, 0, 0.3, 0.04, 0.2, TMP), PRIM.rbox, P.c, 1, 0); }
+    else if (d[1] === 1) { drawPrim(M.box(m, 0, 0, 0, 0.42, 0.4, 0.38, TMP), PRIM.sph, [0.92, 0.9, 0.84], 0.4, 0); for (const s of [-1, 1]) drawPrim(M.box(m, s * 0.09, 0.02, -0.18, 0.1, 0.1, 0.04, TMP), PRIM.sph, P.c, 1, 0); }
+    else if (d[1] === 2) { for (const s of [-1, 1]) drawPrim(M.box(M.mul(m, M.rotX(Math.PI / 2)), s * 0.13, 0, 0, 0.32, 0.06, 0.32, TMP), PRIM.cyl, P.c, 0.8, 19); }
+    else { drawPrim(M.box(m, 0, 0, 0, 0.32, 0.5, 0.32, TMP), PRIM.sph, [0.25, 0.27, 0.2], 0.2, 14); drawPrim(M.box(m, 0, 0.05, 0, 0.34, 0.08, 0.34, TMP), PRIM.cyl, P.c, 1, 0); }
+    drawPrim(limbM([d[2], d[3] + 0.02, d[4]], [d[2], d[3] + 2.6, d[4]], 0.03), PRIM.cyl, P.c, 1, 0); // Lichtsäule
+    if (Math.random() < 0.3) parts.push({ p: [d[2] + rnd(-0.3, 0.3), d[3] + 0.3, d[4] + rnd(-0.3, 0.3)], v: [0, 1.2, 0], life: 0.8, max: 0.8, s0: 0.07, s1: 0.02, c: P.c, a: 0.9, add: true, soft: 0.3, g: 0 });
+  }
+}
+// Interaktion im Zombiemodus: E an einer Barrikade (halten = nageln) oder an der Wunderkiste
+function zNear() {
+  if (mode !== 'zombies' || !me.alive || !MAP.zbars) return null;
+  if (MAP.zbox && Math.hypot(me.p[0] - MAP.zbox[0], me.p[2] - MAP.zbox[1]) < 2.2) return { k: 'box' };
+  let best = null, bd = 2.4;
+  MAP.zbars.forEach((b, i) => { const d = Math.hypot(me.p[0] - b.p[0], me.p[2] - b.p[1]); if (d < bd && (ZB.bars[i] === undefined ? 6 : ZB.bars[i]) < 6) { bd = d; best = { k: 'bar', i }; } });
+  return best;
+}
+function zUseTick(t) {
+  if (mode !== 'zombies' || !locked || chatOpen || !keys.has('KeyE')) return;
+  const n = zNear(); if (!n) return;
+  if (n.k === 'bar' && t - ZB.useT > 0.6) { ZB.useT = t; send({ t: 'zfix' }); }
+}
 // Zombie: Kastenfigur mit Schlurfgang, ausgestreckten Armen, glühenden Augen; c = Leiche (kippt um)
-const ZSKIN = [[0.42, 0.55, 0.32], [0.55, 0.6, 0.42], [0.33, 0.43, 0.27]], ZCLOTH = [[0.35, 0.3, 0.42], [0.45, 0.25, 0.2], [0.25, 0.32, 0.4], [0.4, 0.38, 0.28], [0.3, 0.3, 0.3]];
+const ZSKIN = [[0.42, 0.55, 0.32], [0.55, 0.6, 0.42], [0.33, 0.43, 0.27], [0.7, 0.45, 0.25], [0.45, 0.2, 0.2]], ZCLOTH = [[0.35, 0.3, 0.42], [0.45, 0.25, 0.2], [0.25, 0.32, 0.4], [0.4, 0.38, 0.28], [0.3, 0.3, 0.3]];
 function zTickClient(t, dt) {
   const k = 1 - Math.exp(-12 * dt);
   for (const z of ZB.list.values()) {
@@ -3414,7 +3486,8 @@ function hud(t, dt) {
   const mine = players.get(myId), myKills = mine ? mine.kills : 0;
   if (mode === 'zombies') {
     const nx = Math.max(0, Math.ceil(ZB.next - t));
-    setTxt('topbar', ZB.phase === 1 ? 'Welle ' + ZB.wave + '   ·   Zombies übrig: ' + ZB.left + '   ·   B = Shop' : ZB.phase === 2 ? (ZB.wave ? 'Welle ' + ZB.wave + ' geschafft – ' : 'Macht euch bereit – ') + 'nächste Welle in ' + nx + ' s   ·   B = Shop' : 'Zombies');
+    const pw = (ZB.insta > t ? '   ·   INSTA-KILL ' + Math.ceil(ZB.insta - t) + ' s' : '') + (ZB.dbl > t ? '   ·   DOPPELTE COINS ' + Math.ceil(ZB.dbl - t) + ' s' : '');
+    setTxt('topbar', ZB.phase === 1 ? 'Welle ' + ZB.wave + (ZB.wave % 5 === 0 ? ' (Boss)' : '') + '   ·   Zombies übrig: ' + ZB.left + '   ·   B = Shop' + pw : ZB.phase === 2 ? (ZB.wave ? 'Welle ' + ZB.wave + ' geschafft – ' : 'Macht euch bereit – ') + 'nächste Welle in ' + nx + ' s   ·   B = Shop' : 'Zombies');
   } else if (mode === 'range') {
     const run = RG.st === 'run', cnt = RG.st === 'count';
     setTxt('topbar', cnt ? 'Challenge startet in ' + Math.ceil(RG.t0 + 3 - t) + ' …' : run ? 'Zielscheiben-Challenge läuft' : 'Schießstand   ·   E = Challenge starten   ·   B = Waffe wählen   ·   Scheiben auf 10 / 25 / 50 m');
@@ -3833,7 +3906,7 @@ function frame() {
     if (me.alive && gameState === 'play') moveMe(t, dt); else me.v = [0, 0, 0];
     weaponTick(t, dt);
     rangeTick(t, dt);
-    if (mode === 'zombies') zTickClient(t, dt);
+    if (mode === 'zombies') { zTickClient(t, dt); zUseTick(t); }
     netSend(t);
     if (!me.alive && me.loAt && t >= me.loAt && !PK.open && gameState !== 'lobby') { me.loAt = 0; if (!LO.open) openLoadout('spawn'); }
     if (PK.open) packTick(t);
@@ -3940,7 +4013,7 @@ function frame() {
   curEmis = curAlpha = -1;
   for (const p of players.values()) if (p.id !== myId || selfVis) drawPlayer(p, t);
   for (const v of VH.values()) if (Math.hypot(v.p[0] - eye[0], v.p[2] - eye[2]) < 260) drawVehicle(v, t);
-  drawGads(t); drawRockets(t);
+  drawGads(t); drawRockets(t); if (mode === 'zombies') drawZWorld(t);
   drawArrows();
   drawKs(t);
   for (let i = 0; i < items.length; i++) {

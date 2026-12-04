@@ -127,7 +127,7 @@
     const out = { p: PRIMARY.indexOf(lo.p) >= 0 ? lo.p : 'm4', s: SECONDARY.indexOf(lo.s) >= 0 ? lo.s : 'pistol', t: TOOL_KEYS.indexOf(lo.t) >= 0 ? lo.t : 'medbag', att: {}, skin: {} };
     // Zombie-Modus: gekaufte Waffen (Primär anfangs keine, Sekundär Pistole)
     out.zp = PRIMARY.indexOf(lo.zp) >= 0 ? lo.zp : null; out.zs = SECONDARY.indexOf(lo.zs) >= 0 ? lo.zs : 'pistol';
-    if (lo.skin && typeof lo.skin === 'object') for (const k of Object.keys(WEAPONS)) if (FINISHES[lo.skin[k]]) out.skin[k] = lo.skin[k];
+    if (lo.skin && typeof lo.skin === 'object') for (const k of Object.keys(WEAPONS)) { const F = FINISHES[lo.skin[k]]; if (F && (!F.only || F.only.includes(k))) out.skin[k] = lo.skin[k]; }
     for (const k of Object.keys(WEAPONS)) {
       const c = compat(k); if (!c) continue;
       const a = lo.att && typeof lo.att === 'object' && lo.att[k] && typeof lo.att[k] === 'object' ? lo.att[k] : {};
@@ -169,14 +169,19 @@
     drache:  { n: 'Drachenfeuer',    r: 3, m: 20, c: [1, 0.85, 0.2], c2: [0.8, 0.06, 0.02] },
     chrom:   { n: 'Chrom',           r: 3, m: 19, c: [0.88, 0.9, 0.93], c2: [0.38, 0.4, 0.44] },
     gold:    { n: 'Reines Gold',     r: 4, m: 19, c: [1, 0.78, 0.25], c2: [0.58, 0.38, 0.06] },
-    galaxie: { n: 'Galaxie',         r: 4, m: 22, c: [0.07, 0.03, 0.16], c2: [0.6, 0.22, 0.9] }
+    galaxie: { n: 'Galaxie',         r: 4, m: 22, c: [0.07, 0.03, 0.16], c2: [0.6, 0.22, 0.9] },
+    // Laserschwert: nur für das Langschwert, für alle frei wählbar (nicht im Glückspaket). Klinge leuchtet in Farbe c, Kern c2.
+    laserb:  { n: 'Laserschwert Blau',    r: 4, m: 23, laser: true, free: true, only: ['sword'], c: [0.25, 0.6, 1], c2: [0.9, 0.97, 1] },
+    laserg:  { n: 'Laserschwert Grün',    r: 4, m: 23, laser: true, free: true, only: ['sword'], c: [0.3, 1, 0.35], c2: [0.92, 1, 0.92] },
+    laserr:  { n: 'Laserschwert Rot',     r: 4, m: 23, laser: true, free: true, only: ['sword'], c: [1, 0.18, 0.12], c2: [1, 0.9, 0.88] },
+    laserv:  { n: 'Laserschwert Violett', r: 4, m: 23, laser: true, free: true, only: ['sword'], c: [0.72, 0.3, 1], c2: [0.97, 0.9, 1] }
   };
   // zieht einen zufälligen Skin, z. B. "ak:tiger". Messer-Skins gibt es nur ab Legendär.
   function rollSkin(rnd) {
     rnd = rnd || Math.random;
     let x = rnd() * 100, r = 0;
     while (r < RARITY.length - 1 && x >= RARITY[r].w) { x -= RARITY[r].w; r++; }
-    const fs = Object.keys(FINISHES).filter(k => FINISHES[k].r === r);
+    const fs = Object.keys(FINISHES).filter(k => FINISHES[k].r === r && !FINISHES[k].free);
     const pool = Object.keys(WEAPONS).filter(k => (r >= 3 || k !== 'knife') && !WEAPONS[k].mounted);
     return pool[Math.floor(rnd() * pool.length) % pool.length] + ':' + fs[Math.floor(rnd() * fs.length) % fs.length];
   }
@@ -201,8 +206,18 @@
   const ZTYPES = [
     { k: 'walker', n: 'Zombie', hp: 100, sp: 2.5, dmg: 14, coins: 10, s: 1 },
     { k: 'runner', n: 'Läufer', hp: 55, sp: 4.9, dmg: 9, coins: 15, s: 0.92 },
-    { k: 'brute', n: 'Koloss', hp: 520, sp: 1.9, dmg: 34, coins: 60, s: 1.35 }
+    { k: 'brute', n: 'Koloss', hp: 520, sp: 1.9, dmg: 34, coins: 60, s: 1.35 },
+    { k: 'bomber', n: 'Explodierer', hp: 80, sp: 3.5, dmg: 0, coins: 25, s: 1.05, blast: { r: 3.6, dmg: 48, zdmg: 220 } }, // platzt bei Tod oder Kontakt
+    { k: 'boss', n: 'Schlächter', hp: 1500, sp: 2.4, dmg: 45, coins: 300, s: 1.65, boss: true }                         // jede 5. Welle
   ];
+  // Power-ups (fallen von besiegten Zombies): wirken für alle Spieler
+  const ZPOW = {
+    max:    { n: 'Max. Munition', d: 'Alle Waffen und Granaten aufgefüllt', c: [0.3, 1, 0.4] },
+    insta:  { n: 'Insta-Kill', d: '20 s lang fällt jeder Zombie mit einem Treffer', c: [1, 0.25, 0.2], dur: 20 },
+    double: { n: 'Doppelte Coins', d: '20 s lang doppelte Coins', c: [1, 0.82, 0.2], dur: 20 },
+    nuke:   { n: 'Atombombe', d: 'Alle Zombies auf der Karte fallen um, +400 Coins', c: [1, 0.55, 0.15] }
+  };
+  const ZBOX = { cost: 950, pool: [['smg', 10], ['shotgun', 10], ['scout', 9], ['m4', 9], ['ak', 9], ['revolver', 8], ['sword', 7], ['bow', 7], ['longbow', 6], ['lmg', 5]] };
   const TURRETS = {
     mg:    { n: 'MG-Geschützturm', dmg: 22, rpm: 300, range: 24, life: 75 },
     heavy: { n: 'Schweres Geschütz', dmg: 120, rpm: 45, range: 45, life: 90 }
@@ -854,8 +869,8 @@
       hide(false);
       Q(m, x, z, (rot ? 0 : Math.PI / 2) + (ry || 0), [2.0, null, 4.4]);
     };
-    car(-22, 4, C.rust, false, 'zv:Vehicle_Pickup', 0.06); car(22, -15, [0.25, 0.3, 0.45], true, 'zv:Vehicle_Sports', Math.PI - 0.05); car(-4, 13, [0.6, 0.55, 0.2], false, 'zv:Vehicle_Pickup', Math.PI + 0.1); car(24, 14, C.rust, false, 'zv:Vehicle_Truck', -0.04, 2.3);
-    Q('zk:Wheel', -19.3, 5.6, 0.3, 0.2); Q('zk:Wheels_Stack', 20.1, -12.4, 0.8, 0.6); Q('zk:Wheel', 26.6, 15.9, 1.1, 0.2);
+    car(-22, 4, C.rust, false, 'zv:Vehicle_Pickup', 0.06); car(-4, 13, [0.6, 0.55, 0.2], false, 'zv:Vehicle_Pickup', Math.PI + 0.1); car(24, 14, C.rust, false, 'zv:Vehicle_Truck', -0.04, 2.3);
+    Q('zk:Wheel', -19.3, 5.6, 0.3, 0.2); Q('zk:Wheel', 26.6, 15.9, 1.1, 0.2);
     hide(true); B(-27, -19, -21, -16.6, 0, 2.6, [0.2, 0.36, 0.5], M.metal); hide(false);                     // Container
     Q('zk:Container_Green', -24, -17.8, 0, [6, 2.6, 2.4]);
     Q('zk:Pallet', -20.2, -16.0, 0.3, [0.9, null, 1.2]); Q('zk:Pallet', -20.2, -16.0, 0.5, [0.9, null, 1.2], { y: 0.14 }); Q('zk:Pallet_Broken', -27.8, -15.5, 1.2, [0.9, null, 1.2]);
@@ -896,9 +911,36 @@
     P('j', 12, 33, Math.PI, [6.5, 6.5, 6.5], 0); P('i', -16, 33, Math.PI, [7, 7, 7], 2);
     [[-80, -60, 'ld-b'], [-40, -85, 'ld-e'], [10, -90, 'ld-h'], [60, -75, 'ld-a'], [90, -20, 'ld-m'], [85, 45, 'ld-c'], [30, 90, 'ld-wide-a'], [-50, 80, 'ld-k'], [-95, 20, 'ld-f']].forEach(([x, z, k], i) =>
       P(k, x, z, Math.atan2(x, z), [20, 18 + (i % 3) * 6, 20], i % 3, { far: true, y: -2 }));
+    // Werkstatt im Südosten: großes offenes Rolltor nach Norden, Hebebühne mit Auto, Werkbank, Reifen – und die Wunderkiste
+    {
+      const x0 = 18, x1 = 28, z0 = -22, z1 = -12.5, wh = 4.2, tk = 0.3, wc = [0.55, 0.56, 0.58];
+      B(x0, z0, x1, z0 + tk, 0, wh, wc, M.concrete); B(x0, z0, x0 + tk, z1, 0, wh, wc, M.concrete); B(x1 - tk, z0, x1, z1, 0, wh, wc, M.concrete);
+      B(x1 - tk, -19, x1, -16.5, 0, 1.0, wc, M.concrete); B(x1 - tk, -16.5, x1, -15, 2.6, wh, wc, M.concrete); // Fenster nach Osten (Lücke 1,0–2,6 m)
+      B(x0, z1 - tk, 19.5, z1, 0, wh, wc, M.concrete); B(26.5, z1 - tk, x1, z1, 0, wh, wc, M.concrete); B(19.5, z1 - tk, 26.5, z1, 3.4, wh, wc, M.concrete); // Rolltor offen
+      D(19.5, z1 - 0.32, 26.5, z1 - 0.28, 3.4, 3.8, [0.35, 0.37, 0.4], M.metal);
+      B(x0 - 0.2, z0 - 0.2, x1 + 0.2, z1 + 0.2, wh, wh + 0.3, [0.3, 0.32, 0.34], M.metal);
+      B(x0 + tk, z0 + tk, x1 - tk, z1 - tk, 0, 0.05, [0.42, 0.42, 0.4], M.concrete);
+      D(20.5, z1 + 0.05, 25.5, z1 + 0.35, wh - 0.4, wh - 0.1, [0.9, 0.75, 0.15], M.paint); // Schild über dem Tor
+      // Hebebühne mit Auto
+      for (const x of [21.2, 25.8]) B(x - 0.2, -20.8, x + 0.2, -20.4, 0, 2.6, [0.75, 0.15, 0.12], M.paint);
+      B(21.4, -20.6, 25.6, -15.4, 1.5, 1.6, [0.3, 0.3, 0.32], M.metal);
+      hide(true); B(22.6, -20.2, 24.4, -15.8, 1.6, 2.9, [0.25, 0.3, 0.45], M.paint); hide(false);
+      Q('zv:Vehicle_Sports', 23.5, -18, 0, [1.8, null, 4.2], { y: 1.6 });
+      B(x0 + 0.3, -21.7, x0 + 1.1, -16, 0, 0.95, [0.45, 0.32, 0.2], M.wood);  // Werkbank
+      Q('zk:Pallet', 27, -13.6, 0.4, [0.9, null, 1.2]);
+      hide(true); B(26.6, -21.6, 27.6, -20.3, 0, 1.1, C.dark, M.metal); hide(false); Q('zk:Wheels_Stack', 27.1, -20.9, 0.8, 0.9);
+      // Wunderkiste (E: 950 Coins für eine zufällige Waffe)
+      B(18.4, -15.4, 19.4, -13.4, 0, 0.85, [0.28, 0.17, 0.08], M.wood);
+      D(18.38, -15.42, 19.42, -13.38, 0.85, 0.95, [0.22, 0.13, 0.06], M.wood);
+      for (const z of [-14.9, -13.9]) D(19.41, z - 0.18, 19.45, z + 0.18, 0.25, 0.65, [0.3, 0.75, 1], M.lamp);
+    }
     const spawns = [[-6, 1, -12], [-11, 1, -12], [-4, 1, -4], [9, 1, -1], [9, 1, 2], [-8, 1, 2]];
+    // Barrikaden in den Zaunlücken: Zombies müssen sie erst einreißen, Spieler nageln sie mit E wieder zu
+    const zbars = [];
+    for (const x of gaps.n) zbars.push({ p: [x, -23], ax: 'x' }); for (const x of gaps.s) zbars.push({ p: [x, 23], ax: 'x' });
+    for (const z of gaps.w) zbars.push({ p: [-31, z], ax: 'z' }); for (const z of gaps.e) zbars.push({ p: [31, z], ax: 'z' });
     const zsp = [[-20, -25.5], [10, -25.5], [0, 25.5], [18, 25.5], [-33.5, -10], [-33.5, 14], [33.5, -18], [33.5, 0]];
-    return { HX, HZ, spawns, items: [], zspawns: zsp,
+    return { HX, HZ, spawns, items: [], zspawns: zsp, zbars, zbox: [18.9, -14.4],
       env: { sun: [0.75, 0.22, -0.45], sunCol: [2.3, 1.25, 0.75], ambT: [0.2, 0.2, 0.33], ambB: [0.12, 0.1, 0.12], fog: [0.27, 0.23, 0.3], fogD: 0.02, skyZ: [0.12, 0.13, 0.3], skyH: [0.62, 0.36, 0.3], sunC: [1, 0.55, 0.3], clouds: 0.55 } };
   }
 
@@ -1667,7 +1709,7 @@
       for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) { const v = R.h(R.x0 + i * R.cs, R.z0 + j * R.cs); h[j * nx + i] = v; if (v < mn) mn = v; if (v > mx) mx = v; }
       terr = { x0: R.x0, z0: R.z0, cs: R.cs, nx, nz, h, min: mn, max: mx, paint: R.paint, inner: R.inner };
       MAP.terrain = terr;
-    } MAP.range = res.range || null; MAP.zspawns = res.zspawns || null;
+    } MAP.range = res.range || null; MAP.zspawns = res.zspawns || null; MAP.zbars = res.zbars || null; MAP.zbox = res.zbox || null;
     const env = res.env, l = Math.hypot(env.sun[0], env.sun[1], env.sun[2]);
     env.sun = env.sun.map(v => v / l);
     MAP.env = env;
@@ -1861,7 +1903,7 @@
   return {
     RARITY, FINISHES, rollSkin, skinInfo, TEAMS, ARROW_G, terrainH, TOOLS, TOOL_KEYS, toolOf, GAD, VEH, VHALF, VTOP, rayVeh, vehMat, STREAKS, STREAK_BY, streakMult, KS,
     ZTYPES, TURRETS, ZSHOP,
-    WEAPONS, LADDER, PRIMARY, SECONDARY, CLASS_NAME, ATT, ATT_SLOTS, ATT_SLOT_NAME, NADES, PLAYER, MODES, MAPS, MAT, MAP,
+    ZPOW, ZBOX, WEAPONS, LADDER, PRIMARY, SECONDARY, CLASS_NAME, ATT, ATT_SLOTS, ATT_SLOT_NAME, NADES, PLAYER, MODES, MAPS, MAT, MAP,
     compat, stats, sanitizeLoadout, randomLoadout, slotWeapon, setMap, groundAt,
     rayBoxes, rayPlayer, losClear, segSphere, collide, pointSolid, stepNade, falloff, zoneMult
   };

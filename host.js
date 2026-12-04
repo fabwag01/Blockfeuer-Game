@@ -459,6 +459,8 @@ function cfgMsg() { return { t: 'cfg', map: mapId, mode, limit: mode === 'ctp' ?
       }
       case 'lo': { pl.loNext = S.sanitizeLoadout(m.lo); pl.loNext.zp = pl.lo.zp; pl.loNext.zs = pl.lo.zs; if (S.MODES[mode].practice) pl.lo = pl.loNext; break; }
       case 'zbuy': { if (zMode() && state === 'play') zBuy(pl, String(m.id || '')); break; }
+      case 'zfix': { if (zMode() && state === 'play') zFix(pl, t); break; }
+      case 'zbox': { if (zMode() && state === 'play') zBox(pl); break; }
       // ---- Lobby (nur der Lobby-Leiter)
       case 'lset': {
         if (pl.id !== leaderId || state !== 'lobby') return;
@@ -893,7 +895,8 @@ function cfgMsg() { return { t: 'cfg', map: mapId, mode, limit: mode === 'ctp' ?
     if (d < 1e-4) return true;
     const st = Math.min(d, speed * dt), nx = b.p[0] + dx / d * st, nz = b.p[2] + dz / d * st;
     let ok = true;
-    if (!isBlocked(nx, nz)) { b.p[0] = nx; b.p[2] = nz; }
+    if (isBlocked(b.p[0], b.p[2]) && !isBlocked(tx, tz)) { b.p[0] = nx; b.p[2] = nz; } // steckt in einer gesperrten Zelle (z. B. am Rand gespawnt): Richtung freies Ziel herauslaufen
+    else if (!isBlocked(nx, nz)) { b.p[0] = nx; b.p[2] = nz; }
     else if (!isBlocked(nx, b.p[2])) b.p[0] = nx;
     else if (!isBlocked(b.p[0], nz)) b.p[2] = nz;
     else ok = false;
@@ -1100,18 +1103,68 @@ function cfgMsg() { return { t: 'cfg', map: mapId, mode, limit: mode === 'ctp' ?
   // ------------------------------------------------------------- Zombies
   // Wellen: Pause (Kaufen) -> Welle (Zombies kommen durch die Zaunlücken) -> Pause ... bis alle Spieler tot sind
   let Z = { phase: 'off', wave: 0, next: 0, toSpawn: 0, spawnAt: 0, list: [], nid: 1, turrets: [], tid: 1, kills: 0 };
-  function zReset() { Z = { phase: 'break', wave: 0, next: now() + 12000, toSpawn: 0, spawnAt: 0, list: [], nid: 1, turrets: [], tid: 1, kills: 0 }; }
+  function zReset() {
+    Z = { phase: 'break', wave: 0, next: now() + 12000, toSpawn: 0, spawnAt: 0, list: [], nid: 1, turrets: [], tid: 1, kills: 0,
+      drops: [], did: 1, insta: 0, dbl: 0, boss: 0, bars: (MAP.zbars || []).map((b, i) => ({ id: i, p: b.p, ax: b.ax, hp: ZBAR_MAX })) };
+  }
+  const ZBAR_MAX = 6, ZPOW_KEYS = ['max', 'max', 'max', 'insta', 'insta', 'double', 'double', 'double', 'nuke'];
+  // Barrikade, an der ein Zombie von außen steht (dann reißt er sie ein, statt weiterzugehen)
+  function zBarAt(z) {
+    for (const b of Z.bars) {
+      if (b.hp <= 0) continue;
+      const along = b.ax === 'x' ? Math.abs(z.p[0] - b.p[0]) : Math.abs(z.p[2] - b.p[1]);
+      const off = b.ax === 'x' ? z.p[2] - b.p[1] : z.p[0] - b.p[0], out = Math.sign(b.ax === 'x' ? b.p[1] : b.p[0]); // außen = vom Zaun weg
+      if (along < 1.9 && off * out > -0.15 && off * out < 0.75 + 0.35 * z.s) return b;
+    }
+    return null;
+  }
+  // Explodierer: Flächenschaden an Spielern und anderen Zombies
+  function zBlast(z, by) {
+    const B = S.ZTYPES[3].blast, p = z.p;
+    broadcast({ t: 'boom', id: -1, k: 'big', p: [p[0], p[1] + 0.8, p[2]].map(r2), r: 2.2 });
+    for (const q of players.values()) { if (!q.alive) continue; const d = dist3(q.p, p); if (d < B.r) applyDamage(q, null, B.dmg * (1 - d / B.r * 0.6), 'zbomb', 1, [p[0], p[1] + 1, p[2]]); }
+    for (const o of [...Z.list]) { const d = Math.hypot(o.p[0] - p[0], o.p[2] - p[2]); if (d < B.r) zDamage(o, by, B.zdmg * (1 - d / B.r * 0.5), 1, 'zbomb'); }
+  }
+  function zDrop(z, t) {
+    if (Z.drops.length >= 3) return;
+    const k = ZPOW_KEYS[Math.floor(Math.random() * ZPOW_KEYS.length)];
+    Z.drops.push({ id: Z.did++, k, p: [z.p[0], S.groundAt(z.p[0], z.p[1] + 1, z.p[2]), z.p[2]], until: t + 25000 });
+  }
+  function zPower(d, by, t) {
+    const humansIn = [...players.values()].filter(p => !p.bot);
+    if (d.k === 'insta') Z.insta = t + S.ZPOW.insta.dur * 1000;
+    else if (d.k === 'double') Z.dbl = t + S.ZPOW.double.dur * 1000;
+    else if (d.k === 'max') for (const q of humansIn) {
+      q.nades.he = Math.max(q.nades.he || 0, 2); q.nades.flash = Math.max(q.nades.flash || 0, 1);
+      if (q.conn) q.conn.send({ t: 'ammo', nd: q.nades, tn: q.toolN, owner: by.id, full: 1 });
+    } else if (d.k === 'nuke') {
+      Z.nuking = true;
+      for (const z of [...Z.list]) if (!S.ZTYPES[z.type].boss) zDamage(z, null, z.hp + 1, 1, 'nuke');
+      Z.nuking = false;
+      for (const q of humansIn) coins(q, 400);
+      broadcast({ t: 'boom', id: -1, k: 'big', p: [by.p[0], by.p[1] + 6, by.p[2]].map(r2), r: 1 });
+    }
+    broadcast({ t: 'zpow', k: d.k, by: by.id });
+  }
   const living = () => [...players.values()].filter(p => p.alive);
-  function coins(p, n) { if (!p || p.bot || !n) return; p.coins = Math.max(0, (p.coins || 0) + n); if (p.conn) p.conn.send({ t: 'coins', c: p.coins, add: n }); }
+  function coins(p, n) { if (!p || p.bot || !n) return; if (n > 0 && Z.dbl > now()) n *= 2; p.coins = Math.max(0, (p.coins || 0) + n); if (p.conn) p.conn.send({ t: 'coins', c: p.coins, add: n }); }
   function zSpawn(t) {
-    const sp = MAP.zspawns[Math.floor(Math.random() * MAP.zspawns.length)], w = Z.wave;
+    const sp0 = MAP.zspawns[Math.floor(Math.random() * MAP.zspawns.length)], w = Z.wave;
+    const forced = Z.boss > 0 ? 4 : -1; if (forced >= 0) Z.boss--;
+    // Spawnpunkt auf eine freie Rasterzelle legen (sonst bleiben Zombies am Kartenrand oder in Bäumen hängen)
+    let sx = sp0[0] + rnd(-1, 1), sz = sp0[1] + rnd(-1, 1);
+    sx = Math.max(-MAP.HX + 0.5, Math.min(MAP.HX - 0.5, sx)); sz = Math.max(-MAP.HZ + 0.5, Math.min(MAP.HZ - 0.5, sz));
+    if (isBlocked(sx, sz)) { const c = nearestFree(cellOf(sx, sz)); if (c >= 0) [sx, sz] = cellPos(c); }
+    const sp = [sx, sz];
     const r = Math.random();
-    const type = w >= 5 && r < 0.07 + w * 0.006 ? 2 : w >= 3 && r < 0.3 + w * 0.01 ? 1 : 0, T = S.ZTYPES[type];
+    const type = forced >= 0 ? forced : w >= 5 && r < 0.07 + w * 0.006 ? 2 : w >= 4 && r < 0.17 + w * 0.006 ? 3 : w >= 3 && r < 0.42 + w * 0.01 ? 1 : 0, T = S.ZTYPES[type];
+    if (T.boss) broadcast({ t: 'chat', id: 0, m: 'Ein ' + T.n + ' kommt! Haltet zusammen.' });
     const hp = Math.round(T.hp * (1 + (w - 1) * 0.15));
-    Z.list.push({ id: Z.nid++, type, s: T.s, p: [sp[0] + rnd(-1, 1), 0, sp[1] + rnd(-1, 1)], yaw: 0, hp, max: hp, sp: T.sp * (1 + Math.min(0.35, w * 0.025)) * rnd(0.9, 1.1), dmg: T.dmg * (1 + w * 0.04), path: null, pi: 0, repath: 0, atk: t + 600, stun: 0, tgt: 0 });
+    Z.list.push({ id: Z.nid++, type, s: T.s, p: [sp[0], S.groundAt(sp[0], 2, sp[1]), sp[1]], yaw: 0, hp, max: hp, sp: T.sp * (1 + Math.min(0.35, w * 0.025)) * rnd(0.9, 1.1), dmg: T.dmg * (1 + w * 0.04), path: null, pi: 0, repath: 0, atk: t + 600, stun: 0, tgt: 0 });
   }
   function zDamage(z, by, dmg, zone, wk) {
     if (!Z.list.includes(z) || dmg <= 0) return;
+    if (Z.insta > now() && wk !== 'nuke') dmg = S.ZTYPES[z.type].boss ? dmg * 4 : Math.max(dmg, z.hp); // Insta-Kill
     dmg = Math.round(dmg); z.hp -= dmg;
     const kill = z.hp <= 0;
     if (by && by.conn) by.conn.send({ t: 'hitc', id: -z.id, dmg, z: zone, kill });
@@ -1121,6 +1174,34 @@ function cfgMsg() { return { t: 'cfg', map: mapId, mode, limit: mode === 'ctp' ?
     const T = S.ZTYPES[z.type], c = T.coins + (zone === 0 ? 5 : 0);
     if (by) { by.kills++; coins(by, c); if (!STREAK_W[wk]) addStreak(by); }
     broadcast({ t: 'zdie', id: z.id, by: by ? by.id : 0, hs: zone === 0, c, p: z.p.map(r2), type: z.type });
+    if (T.blast && !Z.nuking) zBlast(z, by);
+    if (wk !== 'nuke' && (T.boss || Math.random() < 0.035)) zDrop(z, now());
+    if (T.boss) broadcast({ t: 'chat', id: 0, m: (by ? by.name : 'Jemand') + ' hat den ' + T.n + ' erledigt!' });
+  }
+  // Barrikade reparieren (Spieler drückt E an einer Zaunlücke)
+  function zFix(p, t) {
+    if (!p.alive || t - (p.lastFix || 0) < 550) return;
+    let best = null, bd = 2.6;
+    for (const b of Z.bars) { const d = Math.hypot(p.p[0] - b.p[0], p.p[2] - b.p[1]); if (d < bd && b.hp < ZBAR_MAX) { bd = d; best = b; } }
+    if (!best) return;
+    if (Z.list.some(z => Math.hypot(z.p[0] - best.p[0], z.p[2] - best.p[1]) < 1.2)) return; // nicht reparieren, solange einer dran zerrt
+    p.lastFix = t; best.hp++;
+    coins(p, 10);
+    broadcast({ t: 'zbar', id: best.id, hp: best.hp, fix: p.id });
+  }
+  // Wunderkiste: zufällige Waffe für 950 Coins
+  function zBox(p) {
+    const no = why => p.conn && p.conn.send({ t: 'zbuy', ok: false, id: 'box', why });
+    if (!p.alive || !MAP.zbox || Math.hypot(p.p[0] - MAP.zbox[0], p.p[2] - MAP.zbox[1]) > 2.4) return;
+    if ((p.coins || 0) < S.ZBOX.cost) return no('Die Wunderkiste kostet ' + S.ZBOX.cost + ' Coins');
+    const have = [p.lo.zp, p.lo.zs], pool = S.ZBOX.pool.filter(([w]) => !have.includes(w)), sum = pool.reduce((a, b) => a + b[1], 0);
+    let x = Math.random() * sum, w = pool[0][0];
+    for (const [k, n] of pool) { if (x < n) { w = k; break; } x -= n; }
+    if (S.SECONDARY.indexOf(w) >= 0) p.lo.zs = w; else p.lo.zp = w;
+    if (p.loNext) { p.loNext.zp = p.lo.zp; p.loNext.zs = p.lo.zs; }
+    p.coins -= S.ZBOX.cost;
+    if (p.conn) p.conn.send({ t: 'zbuy', ok: true, id: 'w:' + w, box: 1, coins: p.coins, lo: p.lo, nades: p.nades, armor: p.armor || 0 });
+    broadcast({ t: 'zboxo', by: p.id, w });
   }
   function zBuy(p, id) {
     const it = S.ZSHOP.find(i => i.id === id), no = why => p.conn && p.conn.send({ t: 'zbuy', ok: false, id, why });
@@ -1158,6 +1239,7 @@ function cfgMsg() { return { t: 'cfg', map: mapId, mode, limit: mode === 'ctp' ?
     if (Z.phase === 'break' && t >= Z.next) {
       Z.wave++; Z.phase = 'wave';
       Z.toSpawn = 5 + Z.wave * 4 + (humansIn.length - 1) * 3;
+      if (Z.wave % 5 === 0) { Z.boss = Math.max(1, Math.floor(humansIn.length / 2)); Z.toSpawn += Z.boss; } // Boss-Welle
       Z.spawnAt = t + 500;
       broadcast({ t: 'zwave', n: Z.wave, count: Z.toSpawn });
     }
@@ -1177,7 +1259,14 @@ function cfgMsg() { return { t: 'cfg', map: mapId, mode, limit: mode === 'ctp' ?
       for (const p of alive) { const d = Math.hypot(p.p[0] - z.p[0], p.p[2] - z.p[2]) + Math.abs(p.p[1] - z.p[1]) * 2; if (d < bd) { bd = d; tg = p; } }
       if (!tg) continue;
       const dx = tg.p[0] - z.p[0], dz = tg.p[2] - z.p[2], d = Math.hypot(dx, dz);
-      const reach = 1.15 * z.s;
+      const reach = 1.15 * z.s, ZT = S.ZTYPES[z.type];
+      if (ZT.blast && d < reach + 0.4 && Math.abs(tg.p[1] - z.p[1]) < 1.6) { zDamage(z, null, z.hp + 1, 1, 'zbomb'); continue; } // Explodierer platzt am Spieler
+      const bar = zBarAt(z);
+      if (bar) { // Barrikade einreißen
+        z.yaw = bar.ax === 'x' ? (bar.p[1] > 0 ? 0 : Math.PI) : (bar.p[0] > 0 ? Math.PI / 2 : -Math.PI / 2);
+        if (t >= z.atk) { z.atk = t + (ZT.boss ? 700 : 1300); bar.hp = Math.max(0, bar.hp - (ZT.boss ? 3 : 1)); broadcast({ t: 'zatk', id: z.id }); broadcast({ t: 'zbar', id: bar.id, hp: bar.hp }); }
+        continue;
+      }
       if (d < reach && Math.abs(tg.p[1] - z.p[1]) < 1.6) {
         z.yaw = Math.atan2(-dx, -dz);
         if (t >= z.atk) { z.atk = t + 1100; broadcast({ t: 'zatk', id: z.id }); applyDamage(tg, null, z.dmg, 'zombie', 1, [z.p[0], z.p[1] + 1.4, z.p[2]]); }
@@ -1193,6 +1282,12 @@ function cfgMsg() { return { t: 'cfg', map: mapId, mode, limit: mode === 'ctp' ?
       }
       void step;
       if (moved) { const nx = tg.p[0] - z.p[0], nz = tg.p[2] - z.p[2]; const want = Math.atan2(-nx, -nz); let dy = want - z.yaw; while (dy > Math.PI) dy -= 2 * Math.PI; while (dy < -Math.PI) dy += 2 * Math.PI; z.yaw += dy * Math.min(1, dt * 6); }
+    }
+    // Power-ups: aufsammeln oder nach 25 s verschwinden
+    for (const d of [...Z.drops]) {
+      if (t >= d.until) { Z.drops.splice(Z.drops.indexOf(d), 1); continue; }
+      const q = alive.find(p => !p.bot && Math.hypot(p.p[0] - d.p[0], p.p[2] - d.p[2]) < 1.4 && Math.abs(p.p[1] - d.p[1]) < 2);
+      if (q) { Z.drops.splice(Z.drops.indexOf(d), 1); zPower(d, q, t); }
     }
     // Abstand halten, damit sie nicht in einem Punkt verschmelzen
     for (let i = 0; i < Z.list.length; i++) for (let j = i + 1; j < Z.list.length; j++) {
@@ -1256,7 +1351,9 @@ function cfgMsg() { return { t: 'cfg', map: mapId, mode, limit: mode === 'ctp' ?
     const snap = { t: 'snap', l };
     if (vehs.length) snap.v = vehs.map(v => [v.id, v.dead ? 1 : 0, r2(v.p[0]), r2(v.p[1]), r2(v.p[2]), Math.round(v.yaw * 1000) / 1000, Math.round(v.pitch * 100) / 100, Math.round(v.roll * 100) / 100, v.seat[0], v.seat[1], Math.max(0, Math.round(v.hp / S.VEH[v.k].hp * 100)), Math.round(v.ty * 100) / 100, Math.round(v.tp * 100) / 100, Math.round(v.spd * 10) / 10]);
     if (zMode()) {
-      snap.zs = [Z.wave, Z.phase === 'wave' ? 1 : Z.phase === 'break' ? 2 : 0, Z.toSpawn + Z.list.length, Math.max(0, Math.ceil((Z.next - t) / 1000))];
+      snap.zs = [Z.wave, Z.phase === 'wave' ? 1 : Z.phase === 'break' ? 2 : 0, Z.toSpawn + Z.list.length, Math.max(0, Math.ceil((Z.next - t) / 1000)), Math.max(0, Math.ceil((Z.insta - t) / 1000)), Math.max(0, Math.ceil((Z.dbl - t) / 1000))];
+      snap.zd = Z.drops.map(d => [d.id, ['max', 'insta', 'double', 'nuke'].indexOf(d.k), r2(d.p[0]), r2(d.p[1]), r2(d.p[2])]);
+      snap.zb = Z.bars.map(b => b.hp);
       snap.z = Z.list.map(z => [z.id, r2(z.p[0]), r2(z.p[1]), r2(z.p[2]), Math.round(z.yaw * 100) / 100, z.type, Math.round(z.hp / z.max * 100), t < z.stun ? 1 : 0]);
       snap.tu = Z.turrets.map(u => [u.id, r2(u.p[0]), r2(u.p[1]), r2(u.p[2]), Math.round(u.yaw * 100) / 100, u.k === 'heavy' ? 1 : 0, Math.ceil((u.until - t) / 1000), u.owner]);
     }
@@ -1277,7 +1374,7 @@ function cfgMsg() { return { t: 'cfg', map: mapId, mode, limit: mode === 'ctp' ?
     start, stop, tick, addBot, removeBot,
     // Test-Hilfe: Serie setzen (z. B. Kills simulieren) – nur im eigenen Browser bzw. Server-Konsole erreichbar
     debugStreak(id, n) { const p = players.get(id); if (!p) return; for (let i = 0; i < n; i++) addStreak(p); },
-    debugPl(id) { return players.get(id); }, get vehs() { return vehs; }, get gads() { return gads; },
+    debugPl(id) { return players.get(id); }, debugZ() { return Z; }, get vehs() { return vehs; }, get gads() { return gads; },
     get mapId() { return mapId; }, get mode() { return mode; },
     humans, bots: () => bots().length
   };

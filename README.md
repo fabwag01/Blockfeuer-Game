@@ -200,7 +200,7 @@ Etwa 230 × 190 m mit echtem Gelände (Hügel, Senken, Sandstrand, Meer) und Qua
 
 - **Jagdbogen** (Primärwaffe): Maus halten spannt den Bogen und legt ihn an – er kommt aus der lockeren Haltung an der Seite hoch vors Gesicht, die Pfeilspitze sitzt knapp neben dem Fadenkreuz (gut eine halbe Sekunde bis voll gespannt), loslassen schießt. Je stärker gespannt, desto schneller und genauer fliegt der Pfeil und desto mehr Schaden macht er (bis 80, Kopftreffer doppelt). Pfeile fliegen sichtbar mit Fallkurve – auf Entfernung etwas höher zielen. Lautlos, nach jedem Schuss wird automatisch ein neuer Pfeil eingelegt. Rechtsklick zoomt leicht.
 - **Langschwert** (Sekundärwaffe): weiter, breiter Hieb (3 m), 75 Schaden – zwei Treffer reichen.
-- Beide haben keine Aufsätze, Skins aus dem Glückspaket passen aber. Bots benutzen sie nicht.
+- Beide haben keine Aufsätze, Skins aus dem Glückspaket passen aber. Für das Langschwert gibt es zusätzlich vier **Laserschwert**-Skins (Blau, Grün, Rot, Violett), die jeder sofort im Loadout unter „Skin“ wählen kann – mit leuchtender Klinge und eigenem Summ-Klang beim Ziehen und Schlagen.
 
 ## Glückspaket und Skins
 
@@ -221,8 +221,11 @@ Messer-Skins gibt es nur ab Legendär. Das Inventar gehört zum Browser (keine B
 In der Lobby **Zombies** wählen – die Karte „Tankstelle“ wird automatisch gesetzt, Bots spielen nicht mit (nur ihr gemeinsam, bis 12 Spieler).
 
 - **Ablauf:** 12 Sekunden Vorbereitung, dann kommen die Zombies durch die Lücken im Zaun. Ist eine Welle komplett erledigt, gibt es 20 Sekunden Pause und einen Coin-Bonus. Jede Welle bringt mehr und stärkere Zombies.
-- **Zombie-Arten:** normale Zombies (zwei Modelle); ab Welle 3 schnelle **Läufer** (Rippen-Zombie); ab Welle 5 große **Kolosse** mit viel Leben und hartem Schlag. Kopfschüsse zählen mehr. Alle Zombies sind animiert (Gehen, Rennen, Schlagen, Treffer-Reaktion, Sterben); Grafikkarten mit zu wenigen Shader-Registern bekommen automatisch die alten Kastenfiguren.
+- **Zombie-Arten:** normale Zombies (zwei Modelle); ab Welle 3 schnelle **Läufer** (Rippen-Zombie); ab Welle 4 orange glühende **Explodierer**, die am Spieler (oder beim Tod) platzen und dabei auch andere Zombies zerreißen; ab Welle 5 große **Kolosse** mit viel Leben und hartem Schlag. **Jede 5. Welle ist eine Boss-Welle** mit dem dunkelroten **Schlächter** (sehr viel Leben, reißt Barrikaden schnell ein, lässt immer ein Power-up fallen). Kopfschüsse zählen mehr. Alle Zombies sind animiert (Gehen, Rennen, Schlagen, Treffer-Reaktion, Sterben); Grafikkarten mit zu wenigen Shader-Registern bekommen automatisch die alten Kastenfiguren.
 - **Tod:** Wer stirbt, schaut zu und steigt in der nächsten Pause wieder ein. Sind alle gleichzeitig tot, ist das Spiel vorbei („Überrannt!“) und es geht zurück in die Lobby. Ab Welle 5 gibt es für alle ein Glückspaket.
+- **Barrikaden:** Die acht Zaunlücken sind mit Brettern vernagelt. Zombies müssen sie erst einreißen (ein Brett pro Schlag). Mit **E halten** nagelst du Bretter wieder an (+10 Coins pro Brett) – aber nicht, solange ein Zombie daran zerrt.
+- **Power-ups:** Besiegte Zombies lassen manchmal ein leuchtendes Power-up fallen (Lichtsäule, 25 s lang). Drüberlaufen wirkt für alle: **Max. Munition**, **Insta-Kill** (20 s, jeder Zombie fällt mit einem Treffer, der Boss nimmt vierfachen Schaden), **Doppelte Coins** (20 s), **Atombombe** (alle Zombies außer dem Boss fallen, +400 Coins). Die Restzeit steht oben in der Leiste.
+- **Werkstatt und Wunderkiste:** Im Südosten steht eine Werkstatt mit offenem Rolltor (gute zweite Verteidigungsstellung). Darin wartet die **Wunderkiste**: **E** für 950 Coins gibt eine zufällige Waffe (von SMG bis Brute LMG, auch Bogen, Longbow oder Schwert).
 - **Coins:** Start mit 500 Coins und der Pistole. +1 pro Treffer, 10/15/60 pro Kill (Zombie/Läufer/Koloss), +5 für Kopfschuss-Kills, Bonus nach jeder Welle.
 - **Shop (Taste B, jederzeit – das Spiel läuft weiter!):**
 
@@ -241,6 +244,7 @@ In der Lobby **Zombies** wählen – die Karte „Tankstelle“ wird automatisch
 - **Deathmatch:** Wer zuerst 40 Kills hat, gewinnt. Selbstmord kostet einen Kill.
 - **Bogenschützen:** Jeder gegen jeden, nur auf **Altstadt** und **Wüstendorf**. Alle tragen nur den **Jagdbogen** und das **Langschwert** – keine Granaten, kein Werkzeug, kein Messer, keine Killserien. Wer zuerst 25 Kills hat, gewinnt. Taste **V** wechselt schnell zwischen Bogen und Schwert. Bots schießen echte Pfeile mit Flugbahn und Vorhalt und ziehen aus der Nähe das Schwert.
 - **Punkt erobern:** Zwei Teams (Blau startet im Osten, Rot im Westen, Bots werden aufgeteilt, kein Eigenbeschuss). Steht nur ein Team im leuchtenden Ring in der Kartenmitte, erobert es den Punkt in etwa 7 Sekunden (mit mehr Spielern schneller). Ist der Gegner auch im Ring, ist der Punkt umkämpft. Das Team, das den Punkt hält, bekommt 1 Punkt pro Sekunde; 180 Punkte gewinnen. Jeder Spieler des Siegerteams erhält ein Glückspaket.
+- Niedrige Kanten (Bordsteine, Stufen, Geländeanstiege bis 45 cm) werden auch im Sprung überstiegen – man bleibt bei der Landung nicht mehr an der Kante hängen.
 - Jeder Kill heilt 30 HP. Nach dem Spawn gibt es 1,8 s Spawnschutz (endet beim ersten eigenen Schuss).
 - Karte, Modus und Bots stellt der Host in der Lobby ein.
 
