@@ -60,7 +60,9 @@ Gut zu wissen:
 - Die Verbindung läuft direkt zwischen den Browsern (WebRTC). Nur zum Kennenlernen der Browser wird kurz der kostenlose öffentliche Vermittlungsdienst von [PeerJS](https://peerjs.com) benutzt; die Bibliothek wird beim Erstellen/Beitreten von jsDelivr geladen.
 - **Der Host muss den Tab offen und im Vordergrund lassen.** Schließt er ihn, ist die Runde für alle vorbei. Im Hintergrund drosselt der Browser den Tab, dann ruckelt es für alle.
 - Der Host sollte den stärksten Rechner und die beste Internetverbindung haben. Für 2–8 Spieler reicht ein normaler Laptop.
-- In sehr strengen Netzen (Firmen, manche Schulen, manche Mobilfunk-Hotspots) kann WebRTC blockiert sein. Dann hilft die Variante mit eigenem Server (Abschnitt 4).
+- **Verbindung weg?** Mitspieler verbinden sich automatisch neu (oben erscheint „verbinde neu …“) und behalten in der laufenden Runde Kills, Stufe und Team. Verliert der Host kurz die Verbindung zum Vermittlungsdienst, meldet er das Spiel mit demselben Code neu an – wer schon drin ist, spielt einfach weiter.
+- Ins Code-Feld darf man auch den ganzen Einladungslink einfügen. Ist der Vermittlungsdienst beim Erstellen nicht erreichbar, öffnet sich die Lobby trotzdem; **Erneut versuchen** stellt sie online.
+- In sehr strengen Netzen (Firmen, manche Schulen, manche Mobilfunk-Hotspots) kann WebRTC blockiert sein. Das Spiel nutzt dann ein TURN-Relais von PeerJS; klappt auch das nicht, kommt die Meldung „Der Host wurde gefunden, aber die direkte Verbindung klappt nicht“. Dann hilft ein anderes Netz (z. B. Handy-Hotspot) oder die Variante mit eigenem Server (Abschnitt 4).
 - Chrome, Edge und Firefox funktionieren am besten; Safari geht meist auch.
 
 ## 3. Steuerung

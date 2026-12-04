@@ -2,13 +2,41 @@
    - Eigener Node-Server (server.js): normale WebSocket-Verbindung.
    - GitHub Pages / statisches Hosting: Ein Browser ist Host (host.js läuft dort), Freunde verbinden sich
      per WebRTC über PeerJS (nur zum Verbindungsaufbau wird der öffentliche PeerJS-Server benutzt).
-   Alle Varianten liefern ein WebSocket-ähnliches Objekt: { readyState, send(str), close(), onopen, onmessage, onclose } */
+   Alle Varianten liefern ein WebSocket-ähnliches Objekt: { readyState, send(str), close(), onopen, onmessage, onclose }
+
+   Robustheit:
+   - STUN + TURN (Relais) für Netze, in denen keine direkte Verbindung klappt.
+   - Der Host bleibt beim Vermittlungsdienst angemeldet: reißt die Verbindung dorthin ab (WLAN-Wechsel,
+     Tab im Hintergrund, Dienst kurz weg), meldet er sich mit demselben Code neu an. Laufende Verbindungen
+     zu Freunden sind davon nicht betroffen (die laufen direkt zwischen den Browsern).
+   - Beitreten versucht es bis zu dreimal und unterscheidet „Code falsch“ von „Netz blockiert WebRTC“.
+   - Fehler des Vermittlungsdienstes NACH dem Beitreten beenden das Spiel nicht mehr. */
 window.Net = (() => {
   'use strict';
   const PEER_SRC = 'https://cdn.jsdelivr.net/npm/peerjs@1.5.5/dist/peerjs.min.js';
   const PREFIX = 'blockfeuer-v1-';
-  const TIMEOUT = 12000;
-  const st = { host: null, peer: null, code: '', peers: new Set(), mode: '' };
+  const TIMEOUT = 20000;      // so lange darf eine bestehende Verbindung stumm sein
+  const OPEN_TIMEOUT = 15000; // pro Versuch: Anmeldung beim Dienst bzw. Aufbau zum Host
+  const JOIN_TRIES = 3;
+  // PeerJS-Standard (Google-STUN + PeerJS-TURN) plus Cloudflare-STUN und TURN über TCP für strenge Netze
+  const PEER_OPTS = {
+    debug: 0,
+    config: {
+      iceServers: [
+        { urls: ['stun:stun.l.google.com:19302', 'stun:stun.cloudflare.com:3478'] },
+        { urls: ['turn:eu-0.turn.peerjs.com:3478', 'turn:us-0.turn.peerjs.com:3478', 'turn:eu-0.turn.peerjs.com:3478?transport=tcp'], username: 'peerjs', credential: 'peerjsp' }
+      ],
+      sdpSemantics: 'unified-plan'
+    }
+  };
+  const st = { host: null, peer: null, code: '', joinCode: '', peers: new Set(), mode: '', status: 'off', lastErr: '' };
+  let statusCb = null;
+  function setStatus(s, err) {
+    if (err !== undefined) st.lastErr = err;
+    if (st.status === s && err === undefined) return;
+    st.status = s;
+    if (statusCb) try { statusCb(s, st.lastErr); } catch (e) { console.error(e); }
+  }
 
   // läuft ein eigener BLOCKFEUER-Server hinter dieser Seite?
   function detect() {
@@ -19,11 +47,28 @@ window.Net = (() => {
   function fire(ws, ev, arg) { const f = ws['on' + ev]; if (f) try { f(arg); } catch (e) { console.error(e); } }
   function shutClient(ws) { if (ws.readyState === 3) return; ws.readyState = 3; fire(ws, 'close'); }
 
+  // Code aus Eingabe lesen – auch wenn jemand den ganzen Einladungslink ins Feld kopiert
+  function parseCode(input) {
+    let s = String(input || '').trim();
+    const m = s.match(/[?&#]join=([A-Za-z0-9]+)/);
+    if (m) s = m[1];
+    s = s.toLowerCase();
+    if (s.startsWith(PREFIX)) s = s.slice(PREFIX.length);
+    return s.replace(/[^a-z0-9]/g, '').slice(0, 12);
+  }
+
   // ------------------------------------------------------------ eigener Server
   function server() {
     const proto = location.protocol === 'https:' ? 'wss' : 'ws';
     st.mode = 'server';
-    return Promise.resolve(new WebSocket(proto + '://' + location.host));
+    return new Promise((res, rej) => {
+      const ws = new WebSocket(proto + '://' + location.host);
+      let done = false;
+      const to = setTimeout(() => { if (!done) { done = true; try { ws.close(); } catch (e) { /* egal */ } rej(new Error('Der Server antwortet nicht.')); } }, OPEN_TIMEOUT);
+      // erst nach dem Öffnen übergeben, damit ein Fehlschlag sauber als Fehler ankommt
+      ws.addEventListener('open', () => { if (done) return; done = true; clearTimeout(to); res(ws); setTimeout(() => { if (ws.onopen) ws.onopen(); }, 0); });
+      ws.addEventListener('error', () => { if (done) return; done = true; clearTimeout(to); rej(new Error('Keine Verbindung zum Server.')); });
+    });
   }
 
   // ------------------------------------------------- Host im eigenen Browser
@@ -56,54 +101,115 @@ window.Net = (() => {
       const s = document.createElement('script');
       s.src = PEER_SRC; s.async = true;
       s.onload = () => (got() ? res(got()) : rej(new Error('PeerJS fehlt')));
-      s.onerror = () => { peerLib = null; rej(new Error('Die Online-Bibliothek (PeerJS) konnte nicht geladen werden. Internetverbindung prüfen.')); };
+      s.onerror = () => { peerLib = null; s.remove(); rej(new Error('Die Online-Bibliothek (PeerJS) konnte nicht geladen werden. Internetverbindung prüfen.')); };
       document.head.appendChild(s);
     });
     return peerLib;
   }
   function code5() { const a = 'abcdefghjkmnpqrstuvwxyz23456789'; let s = ''; for (let i = 0; i < 5; i++) s += a[Math.floor(Math.random() * a.length)]; return s; }
+  const SIGNAL_ERR = new Set(['network', 'server-error', 'socket-error', 'socket-closed', 'timeout']);
   const errText = e => {
     const t = e && e.type;
-    if (t === 'peer-unavailable') return 'Kein Spiel mit diesem Code gefunden – ist der Host noch online?';
-    if (t === 'network' || t === 'server-error' || t === 'socket-error' || t === 'socket-closed') return 'Der Verbindungsdienst (PeerJS) ist gerade nicht erreichbar. Gleich nochmal versuchen.';
+    if (t === 'peer-unavailable') return 'Kein Spiel mit diesem Code gefunden. Code prüfen – ist der Host noch in der Lobby bzw. im Spiel?';
+    if (t === 'ice' || t === 'ice-timeout' || t === 'dc-closed') return 'Der Host wurde gefunden, aber die direkte Verbindung klappt nicht (Firewall oder Netz blockiert WebRTC). Anderes Netz probieren, z. B. Handy-Hotspot.';
+    if (SIGNAL_ERR.has(t)) return 'Der Verbindungsdienst (PeerJS) ist gerade nicht erreichbar. Gleich nochmal versuchen.';
     if (t === 'browser-incompatible') return 'Dieser Browser unterstützt kein WebRTC.';
     return (e && e.message) || 'Verbindung fehlgeschlagen.';
   };
 
-  // Spiel online stellen: der lokale Host nimmt Verbindungen von Freunden an
-  function goOnline(opts) {
-    const h = ensureHost(opts);
-    if (st.peer && st.code) return Promise.resolve(st.code);
-    return loadPeer().then(Peer => new Promise((res, rej) => {
-      const attempt = n => {
-        const c = code5(), p = new Peer(PREFIX + c, { debug: 0 });
-        let opened = false;
-        p.on('open', () => { opened = true; st.peer = p; st.code = c; res(c); });
-        p.on('connection', dc => accept(h, dc));
-        p.on('error', e => {
-          if (opened) { console.warn('PeerJS:', e && e.type); return; }
-          try { p.destroy(); } catch (x) { /* egal */ }
-          if (e && e.type === 'unavailable-id' && n < 5) attempt(n + 1); else rej(new Error(errText(e)));
-        });
-        p.on('disconnected', () => { if (!p.destroyed) setTimeout(() => { try { if (!p.destroyed && p.disconnected) p.reconnect(); } catch (x) { /* egal */ } }, 1500); });
+  // Peer mit fester ID beim Vermittlungsdienst anmelden; resolve(peer) sobald angemeldet
+  function openPeer(Peer, c) {
+    return new Promise((res, rej) => {
+      let done = false;
+      const p = new Peer(PREFIX + c, PEER_OPTS);
+      const end = e => {
+        if (done) return; done = true; clearTimeout(to);
+        if (e) { try { p.destroy(); } catch (x) { /* egal */ } rej(e); } else res(p);
       };
-      attempt(0);
-    }));
+      const to = setTimeout(() => end({ type: 'timeout' }), OPEN_TIMEOUT);
+      p.on('open', () => end());
+      p.on('error', e => end(e || { type: 'network' }));
+      p.on('connection', dc => { if (st.host) accept(st.host, dc); });
+    });
   }
+
+  // Spiel online stellen: der lokale Host nimmt Verbindungen von Freunden an
+  let onlineP = null;
+  function goOnline(opts) {
+    ensureHost(opts);
+    if (st.code) { if (st.status !== 'online') revive(true); return Promise.resolve(st.code); }
+    if (onlineP) return onlineP;
+    setStatus('connecting', '');
+    onlineP = loadPeer().then(Peer => new Promise((res, rej) => {
+      const attempt = n => openPeer(Peer, code5()).then(p => {
+        st.code = p.id.slice(PREFIX.length); bindHostPeer(p); res(st.code);
+      }, e => {
+        const t = e && e.type;
+        if (t === 'unavailable-id' && n < 6) attempt(n + 1);           // Code schon vergeben -> anderer Code
+        else if (SIGNAL_ERR.has(t) && n < 2) setTimeout(() => attempt(n + 1), 1500);
+        else rej(new Error(errText(e)));
+      });
+      attempt(0);
+    })).then(c => { onlineP = null; setStatus('online', ''); return c; },
+      e => { onlineP = null; setStatus('off', e.message); throw e; });
+    return onlineP;
+  }
+
+  // ---- Host: beim Vermittlungsdienst angemeldet bleiben
+  let reviveT = 0, reviveN = 0;
+  function bindHostPeer(p) {
+    st.peer = p; reviveN = 0;
+    const lost = () => { if (st.peer !== p) return; setStatus('reconnecting'); revive(); };
+    p.on('open', () => { if (st.peer === p) { reviveN = 0; setStatus('online', ''); } });
+    p.on('disconnected', lost);
+    p.on('close', lost);
+    p.on('error', e => { // nach der Anmeldung nur Hinweise – Freunde bleiben verbunden
+      console.warn('PeerJS:', e && e.type);
+      if (st.peer === p && (p.disconnected || p.destroyed)) lost();
+    });
+  }
+  function revive(now) {
+    if (reviveT || !st.code) return;
+    const wait = now ? 0 : Math.min(15000, 1000 * Math.pow(1.7, reviveN));
+    reviveT = setTimeout(reviveStep, wait);
+  }
+  function reviveStep() {
+    reviveT = 0;
+    const p = st.peer;
+    if (p && p.open && !p.disconnected && !p.destroyed) { reviveN = 0; setStatus('online', ''); return; }
+    reviveN++;
+    setStatus('reconnecting');
+    if (p && !p.destroyed) {
+      // gleiche ID wieder anmelden; ist sie beim Dienst noch „belegt“ (alte Sitzung), klappt es nach spätestens ~1 min
+      try { p.reconnect(); } catch (e) { /* egal */ }
+      setTimeout(() => { if (st.peer === p && !(p.open && !p.disconnected)) revive(); }, 6000);
+      return;
+    }
+    // Peer ganz weg (selten): neu anlegen, Code bleibt gleich
+    loadPeer().then(Peer => openPeer(Peer, st.code)).then(np => { bindHostPeer(np); setStatus('online', ''); }, () => revive());
+  }
+  function wake() { if (st.code && st.peer && (st.peer.disconnected || st.peer.destroyed)) { if (reviveT) { clearTimeout(reviveT); reviveT = 0; } revive(true); } }
+  window.addEventListener('online', wake);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) wake(); });
+
   function accept(h, dc) {
     const conn = {
-      open: false, dead: false, player: null, last: Date.now(),
+      open: false, dead: false, player: null, last: Date.now(), born: Date.now(),
       sendText(s) {
         if (!this.open) return;
         const ch = dc.dataChannel;
+        if (ch && ch.readyState !== 'open') return;
         if (ch && ch.bufferedAmount > (1 << 20)) return this.kill(); // hängt hoffnungslos hinterher
         try { dc.send(s); } catch (e) { this.kill(); }
       },
       send(o) { this.sendText(JSON.stringify(o)); },
       kill() { if (this.dead) return; this.dead = true; this.open = false; st.peers.delete(this); try { dc.close(); } catch (e) { /* egal */ } h.close(this); }
     };
-    dc.on('open', () => { conn.open = true; conn.last = Date.now(); st.peers.add(conn); });
+    const markOpen = () => { if (conn.open || conn.dead) return; conn.open = true; conn.last = Date.now(); };
+    st.peers.add(conn);
+    dc.on('open', markOpen);
     dc.on('data', d => {
+      markOpen(); // falls 'open' zu spät gemeldet wird
       conn.last = Date.now();
       let m = d;
       if (typeof d === 'string') { try { m = JSON.parse(d); } catch (e) { return; } }
@@ -112,47 +218,88 @@ window.Net = (() => {
     dc.on('close', () => conn.kill());
     dc.on('error', () => conn.kill());
   }
-  // Freunde, die sich nicht mehr melden (Tab geschlossen), nach kurzer Zeit entfernen
-  setInterval(() => { const t = Date.now(); for (const c of [...st.peers]) if (t - c.last > TIMEOUT) c.kill(); }, 2000);
+  // Freunde, die sich nicht mehr melden (Tab geschlossen, Netz weg), entfernen; hängende Verbindungsversuche aufräumen
+  setInterval(() => {
+    const t = Date.now();
+    for (const c of [...st.peers]) if (c.open ? t - c.last > TIMEOUT : t - c.born > OPEN_TIMEOUT + 10000) c.kill();
+  }, 2000);
 
-  function host(opts) { st.mode = 'host'; return goOnline(opts).then(() => loopback(st.host)); }
+  // Spiel erstellen: klappt der Online-Dienst nicht, läuft die Lobby trotzdem (offline) – „Online stellen“ versucht es erneut
+  function host(opts) {
+    st.mode = 'host';
+    return goOnline(opts).catch(e => { console.warn(e.message); }).then(() => loopback(ensureHost(opts)));
+  }
 
-  function join(code) {
-    code = String(code || '').trim().toLowerCase().replace(/[^a-z0-9]/g, '');
-    if (!code) return Promise.reject(new Error('Bitte einen Spiel-Code eingeben.'));
-    st.mode = 'join';
-    return loadPeer().then(Peer => new Promise((res, rej) => {
-      const p = new Peer({ debug: 0 }), ws = fake();
-      let ok = false, last = Date.now(), watch = 0;
-      const fail = e => { if (ok) { shutClient(ws); } else rej(new Error(errText(e))); clearInterval(watch); try { p.destroy(); } catch (x) { /* egal */ } };
-      const timer = setTimeout(() => { if (!ok) fail(new Error('Der Host antwortet nicht. Code richtig? Läuft das Spiel beim Host noch?')); }, 20000);
-      p.on('error', fail);
+  // ---- Beitreten
+  function joinOnce(Peer, code) {
+    return new Promise((res, rej) => {
+      const p = new Peer(PEER_OPTS), ws = fake();
+      let ok = false, settled = false, last = Date.now(), watch = 0, dc = null;
+      const cleanup = () => { clearInterval(watch); clearTimeout(timer); try { p.destroy(); } catch (x) { /* egal */ } };
+      const fail = e => {
+        if (!ok) { if (settled) return; settled = true; cleanup(); rej(e || { type: 'timeout' }); return; }
+        if (ws.readyState === 3) return;
+        cleanup(); shutClient(ws);
+      };
+      const timer = setTimeout(() => fail({ type: dc ? 'ice-timeout' : 'timeout' }), OPEN_TIMEOUT);
+      // Fehler des Vermittlungsdienstes zählen nur, solange wir noch nicht verbunden sind
+      p.on('error', e => { if (!ok) fail(e); else console.warn('PeerJS:', e && e.type); });
       p.on('open', () => {
-        const dc = p.connect(PREFIX + code, { reliable: true, serialization: 'raw' });
+        if (settled) return;
+        dc = p.connect(PREFIX + code, { reliable: true, serialization: 'raw' });
         dc.on('open', () => {
-          ok = true; clearTimeout(timer); ws.readyState = 1; last = Date.now();
+          if (settled) return;
+          ok = true; settled = true; clearTimeout(timer);
+          ws.readyState = 1; last = Date.now();
           ws.send = s => { if (ws.readyState === 1) try { dc.send(s); } catch (e) { fail(e); } };
           ws.close = () => fail();
           watch = setInterval(() => { if (Date.now() - last > TIMEOUT) fail(); }, 2000);
           res(ws);
           setTimeout(() => fire(ws, 'open'), 0);
         });
-        dc.on('data', d => { last = Date.now(); fire(ws, 'message', { data: typeof d === 'string' ? d : JSON.stringify(d) }); });
-        dc.on('close', () => fail());
-        dc.on('error', e => fail(e));
+        dc.on('data', d => { last = Date.now(); if (ws.readyState === 1) fire(ws, 'message', { data: typeof d === 'string' ? d : JSON.stringify(d) }); });
+        dc.on('close', () => fail({ type: 'dc-closed' }));
+        dc.on('error', e => fail({ type: 'ice', message: e && e.message }));
       });
+    });
+  }
+  // onTry(n, max): optional, für die Anzeige „Versuch 2/3“
+  function join(input, onTry) {
+    const code = parseCode(input);
+    if (!code) return Promise.reject(new Error('Bitte einen Spiel-Code eingeben.'));
+    if (code.length < 4) return Promise.reject(new Error('Der Code ist zu kurz – er hat 5 Zeichen, z. B. k7m2x.'));
+    st.mode = 'join'; st.joinCode = code;
+    return loadPeer().then(Peer => new Promise((res, rej) => {
+      let missing = 0;
+      const attempt = n => {
+        if (onTry) try { onTry(n + 1, JOIN_TRIES); } catch (e) { /* egal */ }
+        joinOnce(Peer, code).then(res, e => {
+          const t = e && e.type;
+          if (t === 'browser-incompatible') return rej(new Error(errText(e)));
+          // „Code unbekannt“ einmal wiederholen: der Host meldet sich vielleicht gerade neu beim Dienst an
+          if (t === 'peer-unavailable' && ++missing > 1) return rej(new Error(errText(e)));
+          if (n + 1 < JOIN_TRIES) setTimeout(() => attempt(n + 1), t === 'peer-unavailable' ? 2500 : 1000);
+          else rej(new Error(errText(e)));
+        });
+      };
+      attempt(0);
     }));
   }
 
   function inviteLink() {
     if (st.mode === 'server') return location.origin + '/';
-    if (!st.code) return '';
-    return location.origin + location.pathname + '?join=' + st.code;
+    const c = st.code || (st.mode === 'join' ? st.joinCode : '');
+    if (!c) return '';
+    return location.origin + location.pathname + '?join=' + c;
   }
   return {
-    detect, server, local, host, join, goOnline, inviteLink,
-    get mode() { return st.mode; }, get code() { return st.code; }, get online() { return !!st.code; },
-    peerCount: () => st.peers.size,
+    detect, server, local, host, join, goOnline, inviteLink, parseCode,
+    get mode() { return st.mode; },
+    get code() { return st.code || (st.mode === 'join' ? st.joinCode : ''); },
+    get online() { return !!st.code; },
+    get status() { return st.status; }, get lastErr() { return st.lastErr; },
+    set onStatus(f) { statusCb = f; },
+    peerCount: () => [...st.peers].filter(c => c.open).length,
     get hostObj() { return st.host; } // nur zum Testen im eigenen Browser
   };
 })();

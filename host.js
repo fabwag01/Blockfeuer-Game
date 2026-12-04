@@ -24,6 +24,9 @@ function create(opts) {
   // Ablauf: 'lobby' (Einstellungen, Warten) -> 'play' -> 'end' (Siegerbildschirm) -> zurück in die Lobby
 let state = (opts.lobby === false || S.MODES[mode].practice) ? 'play' : 'lobby', roundEndsAt = 0;
 let leaderId = 0; // wer die Lobby steuert: der erste Mensch (beim Browser-Host also der Host selbst)
+  // Wiederverbinden: wer kurz die Verbindung verliert, bekommt in derselben Runde seinen Stand zurück (Schlüssel = rid des Browsers)
+  const gone = new Map(); let roundNo = 1;
+  const RID_OK = /^[a-z0-9]{6,24}$/, KEEP_MS = 180000;
   let nades = [], smokes = [], items = [];
   let botSkill = Math.max(0, Math.min(2, opts.botSkill === undefined ? 1 : +opts.botSkill | 0));
   const BOT_NAMES = ['Bot Alfred', 'Bot Berta', 'Bot Clemens', 'Bot Dora', 'Bot Emil', 'Bot Frieda', 'Bot Gustl', 'Bot Hansi'];
@@ -183,6 +186,7 @@ const mate = (a, b) => a && b && a !== b && ((teamMode() && a.team === b.team) |
     setTimeout(() => broadcast({ t: 'chat', id: 0, m: winner.name + ' hat ' + info.name + ' (' + info.rarity.n + ') aus dem Glückspaket gezogen!' }), 7500);
   }
   function resetRound() {
+    roundNo++; gone.clear();
     state = 'play'; nades = []; smokes = []; drones = []; airs = []; hms = []; gads = []; resetVehicles();
     resetItems(); resetCP(); if (zMode()) zReset();
     const back = [];
@@ -202,6 +206,7 @@ function fixLeader() {
   leaderId = h ? h.id : 0;
 }
 function goLobby() {
+  roundNo++; gone.clear();
   state = 'lobby'; nades = []; smokes = []; drones = []; airs = []; hms = []; gads = []; resetVehicles(); resetCP(); zReset(); Z.phase = 'off';
   for (const p of players.values()) { p.alive = false; p.ready = p.bot; }
   broadcast({ t: 'tolobby' });
@@ -214,11 +219,17 @@ function cfgMsg() { return { t: 'cfg', map: mapId, mode, limit: mode === 'ctp' ?
     const pl = conn.player;
     if (!pl) {
       if (m.t !== 'join') return;
+      const rid = typeof m.rid === 'string' && RID_OK.test(m.rid) ? m.rid : '';
+      // dieselbe Person mit einer alten, noch hängenden Verbindung? -> alte zuerst entfernen (Stand wird gemerkt)
+      if (rid) for (const q of [...players.values()]) if (q.rid === rid && q.conn && q.conn !== conn) { try { q.conn.kill(); } catch (e) { /* egal */ } onClose(q.conn); }
       if (players.size - bots().length >= MAX_PLAYERS) { conn.send({ t: 'full' }); return conn.kill(); }
       const name = String(m.name || '').replace(/[\u0000-\u001f\u007f<>]/g, '').trim().slice(0, 16) || 'Spieler';
       const p = makePlayer(uniqueName(name), conn, false);
     if (!players.get(leaderId) || players.get(leaderId).bot) leaderId = p.id;
       p.lo = p.loNext = S.sanitizeLoadout(m.lo);
+      p.rid = rid;
+      const old = rid ? gone.get(rid) : null;
+      if (old) { gone.delete(rid); if (old.round === roundNo && now() - old.at < KEEP_MS && state !== 'lobby') restore(p, old); }
       conn.player = p;
       while (players.size > MAX_PLAYERS && bots().length) removeBot();
       conn.send(Object.assign(cfgMsg(), {
@@ -232,7 +243,8 @@ function cfgMsg() { return { t: 'cfg', map: mapId, mode, limit: mode === 'ctp' ?
       broadcast({ t: 'join', p: info(p) }, p);
     if (state === 'lobby') setTeams();
     broadcast(lobbyMsg());
-      log('+ ' + p.name + ' ist beigetreten (' + humans() + ' Spieler, ' + bots().length + ' Bots)');
+      if (old && zMode() && state !== 'lobby') conn.send({ t: 'coins', c: p.coins });
+      log('+ ' + p.name + (old ? ' ist wieder da' : ' ist beigetreten') + ' (' + humans() + ' Spieler, ' + bots().length + ' Bots)');
       return;
     }
     const t = now();
@@ -507,9 +519,25 @@ function cfgMsg() { return { t: 'cfg', map: mapId, mode, limit: mode === 'ctp' ?
       }
     }
   }
+  function restore(p, o) {
+    p.lvl = o.lvl; p.prog = o.prog; p.kills = o.kills; p.deaths = o.deaths;
+    if (teamMode()) { p.team = o.team; p.hue = S.TEAMS[p.team].hue; }
+    if (zMode()) {
+      p.coins = o.coins; p.armor = o.armor; p.zNades = o.zNades; p.zOut = o.zOut;
+      if (o.dead) p.respawnAt = Infinity; // wer in der Welle gestorben ist, kommt erst in der Pause wieder
+      p.lo.zp = o.zp; p.lo.zs = o.zs || 'pistol';
+    }
+  }
   function onClose(conn) {
     const p = conn.player;
     if (!p || !players.has(p.id)) return;
+    if (p.rid) {
+      const t = now();
+      for (const [k, o] of gone) if (t - o.at > KEEP_MS) gone.delete(k);
+      gone.set(p.rid, { at: t, round: roundNo, lvl: p.lvl, prog: p.prog, kills: p.kills, deaths: p.deaths, team: p.team,
+        coins: p.coins, armor: p.armor, zNades: p.zNades, zOut: p.zOut, dead: zMode() && !p.alive && p.respawnAt === Infinity,
+        zp: p.lo && p.lo.zp, zs: p.lo && p.lo.zs });
+    }
     if (p.veh) leaveVeh(p);
     players.delete(p.id);
     broadcast({ t: 'leave', id: p.id });

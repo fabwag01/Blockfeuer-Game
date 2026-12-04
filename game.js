@@ -1046,23 +1046,75 @@ function resetMe(p, yaw, lvl, lo, t) {
 // ============================================================== Netzwerk
 // Verbindung: eigener Server (WebSocket), Host im eigenen Browser (GitHub Pages) oder Beitritt per Code
 let NETKIND = '', connecting = false;
-const joinParam = (new URLSearchParams(location.search).get('join') || '').replace(/[^a-zA-Z0-9]/g, '').slice(0, 12);
+const joinParam = Net.parseCode(new URLSearchParams(location.search).get('join') || '');
+// Kennung dieses Tabs: damit erkennt der Host eine Wiederverbindung und gibt Kills/Stufe/Team zurück
+const RID = (() => {
+  const fresh = () => Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-5);
+  let id = ''; try { id = sessionStorage.getItem('bf-rid') || ''; } catch (e) { /* egal */ }
+  if (!/^[a-z0-9]{6,24}$/.test(id)) id = fresh();
+  const R = { id, sure: false };
+  const save = () => { try { sessionStorage.setItem('bf-rid', R.id); } catch (e) { /* egal */ } };
+  save();
+  try { // „Tab duplizieren“ kopiert sessionStorage – dann bekommt der neue Tab eine eigene Kennung
+    const bc = new BroadcastChannel('bf-rid');
+    bc.onmessage = e => { const d = e.data || {}; if (d.q === R.id) bc.postMessage({ a: R.id }); else if (d.a === R.id && !R.sure) { R.id = fresh(); save(); } };
+    bc.postMessage({ q: R.id });
+  } catch (e) { /* egal */ }
+  setTimeout(() => { R.sure = true; }, 800);
+  return R;
+})();
+// Wiederverbinden nach Abbruch (Beitreten per Code oder eigener Server)
+const RC = { active: false, n: 0, max: 6, timer: 0, noRetry: false };
+function netBanner(txt, cancel) {
+  const el = $('netbanner'); if (!el) return;
+  el.style.display = txt ? 'flex' : 'none';
+  $('netbannertxt').textContent = txt || '';
+  $('netbannerx').style.display = cancel ? '' : 'none';
+}
+function joinTry(code) { return Net.join(code, (n, max) => { if (n > 1 && !RC.active) $('netinfo').textContent = 'Verbinde mit dem Spiel deines Freundes … (Versuch ' + n + '/' + max + ')'; }); }
 function connect(name, how, code) {
-  connecting = true; menuBusy(how);
+  connecting = true; menuBusy(how); RC.noRetry = false;
   const opts = how === 'range' ? { map: 'range', mode: 'range', bots: 0, log: s => console.log('[Host] ' + s) }
     : { map: 'stadt', mode: 'gungame', bots: how === 'local' ? 4 : 2, log: s => console.log('[Host] ' + s) };
-  const p = how === 'server' ? Net.server() : how === 'join' ? Net.join(code) : how === 'host' ? Net.host(opts) : Net.local(opts);
-  p.then(sock => {
-    ws = sock;
-    ws.onopen = () => { connecting = false; send({ t: 'join', name, lo: savedLo }); refreshInvite(); };
-    ws.onclose = () => {
-      connecting = false; menuBusy(null);
-      const who = Net.mode === 'join' ? 'zum Host' : Net.mode === 'server' ? 'zum Server' : '';
-      if (joined) { joined = false; players.clear(); closeLoadout(); showMenu('Verbindung ' + who + ' verloren.' + (Net.mode === 'join' ? ' Der Host hat das Spiel vielleicht beendet.' : ' Seite neu laden, um wieder beizutreten.')); }
-      else if (!$('err').textContent) $('err').textContent = 'Keine Verbindung ' + (who || 'möglich') + '.';
-    };
-    ws.onmessage = ev => { let m; try { m = JSON.parse(ev.data); } catch (e) { return; } const h = NET[m.t]; if (h) h(m, now()); };
-  }, err => { connecting = false; menuBusy(null); $('err').textContent = err && err.message || 'Verbindung fehlgeschlagen.'; });
+  const p = how === 'server' ? Net.server() : how === 'join' ? joinTry(code) : how === 'host' ? Net.host(opts) : Net.local(opts);
+  p.then(sock => attach(sock, name, how, code), err => { connecting = false; menuBusy(null); $('err').textContent = err && err.message || 'Verbindung fehlgeschlagen.'; });
+}
+function attach(sock, name, how, code) {
+  ws = sock;
+  ws.onopen = () => { connecting = false; send({ t: 'join', name, lo: savedLo, rid: RID.id }); refreshInvite(); };
+  ws.onclose = () => {
+    if (ws !== sock) return;
+    connecting = false; menuBusy(null);
+    const who = how === 'join' ? 'zum Host' : how === 'server' ? 'zum Server' : '';
+    if ((joined || RC.active) && !leaving && !RC.noRetry && (how === 'join' || how === 'server')) return reconnect(name, how, code, who);
+    if (joined) { joined = false; players.clear(); closeLoadout(); showMenu('Verbindung ' + who + ' verloren.' + (how === 'join' ? ' Der Host hat das Spiel vielleicht beendet.' : ' Seite neu laden, um wieder beizutreten.')); }
+    else if (!$('err').textContent) $('err').textContent = 'Keine Verbindung ' + (who || 'möglich') + '.';
+  };
+  ws.onmessage = ev => { let m; try { m = JSON.parse(ev.data); } catch (e) { return; } const h = NET[m.t]; if (h) h(m, now()); };
+}
+function reconnect(name, how, code, who) {
+  if (!RC.active) { // erster Abbruch: Spielzustand anhalten, Steuerung freigeben
+    RC.active = true; RC.n = 0;
+    joined = false; me.alive = false; me.reload = null; me.ads = 0; me.adsWant = false; keys.clear(); mouseDown = false;
+    if (LO.open) closeLoadout(); closeShop(); releaseMouse();
+    $('pause').classList.remove('on'); $('lobby').classList.remove('on');
+    chatLine(null, 'Verbindung ' + who + ' unterbrochen – verbinde neu …');
+  }
+  if (RC.n >= RC.max) {
+    RC.active = false; netBanner('');
+    players.clear(); closeLoadout();
+    showMenu('Verbindung ' + who + ' verloren – Neuverbinden hat nicht geklappt.' + (how === 'join' ? ' Läuft das Spiel beim Host noch? Dann einfach erneut „Beitreten“.' : ''));
+    return;
+  }
+  RC.n++;
+  netBanner('Verbindung ' + who + ' unterbrochen – verbinde neu (Versuch ' + RC.n + '/' + RC.max + ') …', true);
+  clearTimeout(RC.timer);
+  RC.timer = setTimeout(() => {
+    if (leaving || !RC.active) return;
+    connecting = true;
+    const p = how === 'server' ? Net.server() : Net.join(code);
+    p.then(sock => attach(sock, name, how, code), () => { connecting = false; if (RC.active && !leaving) reconnect(name, how, code, who); });
+  }, RC.n === 1 ? 400 : Math.min(6000, 1200 * RC.n));
 }
 function menuBusy(how) {
   const txt = { host: 'Erstelle Spiel und verbinde mit dem Online-Dienst …', join: 'Verbinde mit dem Spiel deines Freundes …', local: 'Starte Spiel …', server: 'Verbinde …' };
@@ -1088,7 +1140,7 @@ function refreshInvite() {
   $('invite').textContent = srv ? location.origin + '/' : '';
   $('invite2').textContent = l || (Net.mode === 'local' ? 'Noch offline – „Online stellen“ drücken, dann kommen Freunde per Link dazu.' : '');
   $('copy2').style.display = l ? '' : 'none';
-  $('online2').style.display = Net.mode === 'local' && mode !== 'range' && !Net.online && !window.BF_OFFLINE ? '' : 'none';
+  $('online2').style.display = (Net.mode === 'local' || Net.mode === 'host') && mode !== 'range' && !Net.online && !window.BF_OFFLINE ? '' : 'none';
   $('linkbox2').style.display = window.BF_OFFLINE ? 'none' : '';
 }
 function gunPos(pl) {
@@ -1550,15 +1602,17 @@ const NET = {
     applyCfg(m.map, m.mode, m.limit, m.kpl);
     myId = m.id; joined = true; gameState = m.state; botSkill = m.skill; $('skill').value = botSkill;
     players.clear(); m.players.forEach(addPlayer);
-    { const mine = players.get(myId); if (mine) me.prog = mine.prog; }
+    { const mine = players.get(myId); if (mine) { me.prog = mine.prog; me.lvl = mine.lvl || 0; buildLadder(); } }
     for (const q of m.pos) { const p = players.get(q[0]); if (p) { p.pos = [q[1], q[2], q[3]]; p.yaw = q[4]; p.snaps = [{ t, p: p.pos.slice(), yaw: q[4], pitch: 0, fl: 0, slot: 0 }]; } }
     items = m.items.map(v => !!v);
     smokes = m.smokes.map(s => mkSmoke(s.p, t - (NADES.smoke.duration - s.left)));
     GADS.clear(); for (const g of m.gads || []) GADS.set(g.id, Object.assign({ t0: t - 5 }, g));
     $('menu').classList.remove('on'); $('hud').style.display = 'block';
-    chatLine(null, 'Willkommen! Esc = Menü (Grafik, Loadout, Lobby).');
+    const back = RC.active; RC.active = false; RC.n = 0; clearTimeout(RC.timer); netBanner('');
+    chatLine(null, back ? 'Wieder verbunden.' : 'Willkommen! Esc = Menü (Grafik, Loadout, Lobby).');
     menuBusy(null); refreshInvite();
-    if (Net.mode === 'host' && Net.code) chatLine(null, 'Dein Spiel ist online. Code: ' + Net.code + ' – Einladungslink im Menü (Esc).');
+    if (Net.mode === 'host' && Net.code && !back) chatLine(null, 'Dein Spiel ist online. Code: ' + Net.code + ' – Einladungslink im Menü (Esc).');
+    if (Net.mode === 'host' && !Net.online) chatLine(null, 'Online-Dienst nicht erreichbar (' + (Net.lastErr || 'unbekannt') + ') – in der Lobby „Online stellen“ drücken, um es erneut zu versuchen.');
     LB.host = m.host;
     if (gameState === 'lobby') updateScreens();
     else {
@@ -1588,7 +1642,7 @@ const NET = {
     const mine = players.get(myId), P = MAP.points[m.i | 0], nm = P && MAP.points.length > 1 ? 'Punkt ' + P[5] + ' – ' + P[4] : 'Punkt';
     if (mine) { if (m.team === mine.team) { announce(nm + ' erobert!', 'Haltet ihn, um zu punkten', 2); Snd.level(); } else announce(nm + ' verloren!', 'Team ' + TEAMS[m.team].n + ' hält ihn jetzt', 2); }
   },
-  full() { $('err').textContent = 'Der Server ist voll.'; },
+  full() { RC.noRetry = true; RC.active = false; netBanner(''); $('err').textContent = 'Das Spiel ist voll (max. 12 Spieler).'; },
   join(m) { addPlayer(m.p); chatLine(null, m.p.name + ' ist beigetreten'); },
   leave(m) { const p = players.get(m.id); if (p) { chatLine(null, p.name + ' hat das Spiel verlassen'); players.delete(m.id); } },
   snap(m, t) {
@@ -2796,6 +2850,7 @@ $('adsmode').addEventListener('change', e => { SET.adsHold = e.target.value === 
 let leaving = false;
 $('tolobby').addEventListener('click', () => send({ t: 'tolobby' }));
 $('quit').addEventListener('click', () => { leaving = true; location.href = location.pathname; });
+$('netbannerx').addEventListener('click', () => { leaving = true; RC.active = false; location.href = location.pathname + (Net.mode === 'join' && Net.code ? '?join=' + Net.code : ''); });
 $('applycfg').addEventListener('click', () => send({ t: 'cfg', map: $('mapsel').value, mode: $('modesel').value }));
 $('botadd').addEventListener('click', () => { send({ t: 'bot', n: 1 }); setTimeout(refreshPause, 250); });
 $('botdel').addEventListener('click', () => { send({ t: 'bot', n: -1 }); setTimeout(refreshPause, 250); });
@@ -3225,10 +3280,15 @@ function renderLobby() {
   // Code / Link
   const l = Net.inviteLink(), srv = NETKIND === 'server';
   $('lbcodebox').style.display = window.BF_OFFLINE ? 'none' : 'flex';
+  const hosting = Net.mode === 'local' || Net.mode === 'host';
   $('lbcode').textContent = Net.code ? Net.code : srv ? location.host : 'offline';
-  $('lblink').textContent = l || (Net.mode === 'local' ? 'Noch offline – „Online stellen“, damit Freunde beitreten können.' : '');
+  $('lblink').textContent = l || (hosting ? (Net.lastErr ? Net.lastErr + ' Die Lobby läuft schon – „Erneut versuchen“ stellt sie online.' : 'Noch offline – „Online stellen“, damit Freunde beitreten können.') : '');
   $('lbcopy').style.display = l ? '' : 'none';
-  $('lbonline').style.display = Net.mode === 'local' && !Net.online && !window.BF_OFFLINE ? '' : 'none';
+  $('lbonline').style.display = hosting && !Net.online && !window.BF_OFFLINE ? '' : 'none';
+  $('lbonline').textContent = Net.lastErr ? 'Erneut versuchen' : 'Online stellen';
+  const ns = $('lbnet'), rec = Net.online && Net.status === 'reconnecting';
+  ns.style.display = rec ? '' : 'none';
+  ns.textContent = rec ? 'Verbindung zum Online-Dienst unterbrochen – melde mich neu an … Wer schon da ist, bleibt verbunden; neue Spieler können gleich wieder beitreten.' : '';
   // Spieler
   const ul = $('lbplayers'); ul.textContent = '';
   const list = [...players.values()].sort((a, b) => (a.bot - b.bot) || (teamMode() ? a.team - b.team : 0) || a.id - b.id);
@@ -3242,6 +3302,13 @@ function renderLobby() {
   $('lbstart').style.display = lead ? '' : 'none';
   $('lbwait').textContent = lead ? '' : 'Warte, bis der Host das Spiel startet …';
 }
+Net.onStatus = (s) => {
+  if (joined && gameState === 'lobby') renderLobby();
+  refreshInvite();
+  if (!joined) return;
+  if (s === 'reconnecting' && !RC.hostNote) { RC.hostNote = true; chatLine(null, 'Online-Dienst kurz weg – neue Spieler können gerade nicht beitreten. Ich melde das Spiel automatisch neu an.'); }
+  if (s === 'online' && RC.hostNote) { RC.hostNote = false; chatLine(null, 'Spiel ist wieder online – Code ' + Net.code + ' funktioniert wieder.'); }
+};
 const lset = o => send(Object.assign({ t: 'lset' }, o));
 $('lbmode').addEventListener('change', e => lset({ mode: e.target.value }));
 $('lbmap').addEventListener('change', e => lset({ map: e.target.value }));

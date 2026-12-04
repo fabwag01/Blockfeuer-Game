@@ -250,6 +250,10 @@
   .lbcard { width: min(920px, 95vw); }
   .lbhead { display: flex; align-items: baseline; gap: 16px; } .lbhead h2 { margin: 0; }
   .lbcode { display: flex; flex-wrap: wrap; gap: 10px 24px; align-items: center; margin: 16px 0 6px; padding: 14px 18px; background: rgba(255, 154, 31, .1); border: 1px solid rgba(255, 154, 31, .35); }
+  #lbnet { flex-basis: 100%; color: var(--acc2); font-size: 13px; }
+  #netbanner { position: fixed; left: 50%; top: 18px; transform: translateX(-50%); z-index: 55; display: none; gap: 14px; align-items: center; max-width: 92vw;
+    background: rgba(12, 13, 16, .92); border: 1px solid var(--acc); padding: 10px 16px; font-size: 15px; box-shadow: 0 6px 24px rgba(0, 0, 0, .5); }
+  #netbanner button { flex: none; }
   .lbcode b { display: block; font-size: 34px; letter-spacing: .25em; color: var(--acc2); font-family: ui-monospace, Consolas, monospace; }
   .lblinkrow { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; flex: 1; min-width: 0; } .lblinkrow code { overflow-wrap: anywhere; color: var(--dim); font-size: 13px; flex: 1; min-width: 160px; }
   .lbgrid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr); gap: 28px; }
@@ -330,6 +334,7 @@
 </style>
 </head>
 <body>
+<div id="netbanner"><span id="netbannertxt"></span><button id="netbannerx">Abbrechen</button></div>
 <canvas id="c"></canvas>
 
 <div id="hud">
@@ -391,7 +396,7 @@
       </div>
       <div class="row joinrow">
         <span class="dim">oder Code eines Freundes:</span>
-        <input id="joincode" type="text" maxlength="12" placeholder="z. B. k7m2x" autocomplete="off" spellcheck="false">
+        <input id="joincode" type="text" maxlength="200" placeholder="z. B. k7m2x" autocomplete="off" spellcheck="false">
         <button id="joinbtn">Beitreten</button>
       </div>
     </div>
@@ -482,6 +487,7 @@
     <div class="lbcode" id="lbcodebox">
       <div><span class="dim">Code für Freunde</span><b id="lbcode">—</b></div>
       <div class="lblinkrow"><code id="lblink"></code><button id="lbcopy">Link kopieren</button><button id="lbonline" style="display:none">Online stellen</button></div>
+      <div id="lbnet" style="display:none"></div>
     </div>
     <div class="lbgrid">
       <div>
