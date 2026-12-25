@@ -3,12 +3,12 @@
 Ein 3D-Shooter im Stil von CS, der komplett im Browser läuft. Über **GitHub Pages** liegt das Spiel unter einer festen Adresse im Netz: Einer klickt auf **Spiel erstellen**, schickt den Link herum, alle anderen klicken nur noch auf **Beitreten** – keine Installation, kein Server, kein Account.
 
 - **Spielmodi:** **Suchen & Zerstören** (wie in CS: Bombe legen/entschärfen, ein Leben pro Runde, Kaufmenü, 7 Runden gewinnen), **Duell** (alle mit derselben Zufallswaffe, ein Leben, 5 Runden gewinnen), Gun Game (zwei Kills = nächste Waffe, auf der letzten Stufe gewinnt ein Tomahawk-Kill), Deathmatch (freie Waffenwahl, 40 Kills gewinnen) und **Punkt erobern** (Team Blau gegen Rot, 180 Punkte gewinnen)
-- **Karten:** **Werk** (Industriegelände im CS-Stil: A-Lang, begehbare Lagerhalle mit Hochregalen, Mitte mit Pförtnerhaus, Gleis B mit begehbarem Güterwagen, Werkstätten mit Fenstern), Altstadt (mit Kenney-Stadthäusern, Straßen, Platz, Park, Parkplatz, Baustelle und begehbaren Häusern), Wüstendorf (klein und schnell), **Gutshof** (kleine, spiegelsymmetrische Karte für Punkt erobern: ummauerter Hof mit überdachtem Brunnen, Scheune mit Heuböden, zweistöckiges Gasthaus mit Laubengang, Wehrturm, Wachhäuser mit Dachterrasse, Bauernhaus und Schmiede – begehbare Häuser, Treppen und erhöhte Positionen) und **Küstenland** (groß und hügelig: Dorf, zwei Stützpunkte, Bahnhof, Hafen mit Containern und Frachtschiff, Waldstück – fünf Eroberungspunkte)
-- **3D-Modelle:** Waffen aus dem *Ultimate Gun Pack* von Quaternius, Gebäude und Skyline aus dem *City Kit (Commercial)* von Kenney, animierte Zombies, Fahrzeuge und Endzeit-Requisiten aus dem *Zombie Apocalypse Kit* (Quaternius), Bäume, Kakteen und Felsen aus dem *Ultimate Nature Pack* (Quaternius), Autos, Ampeln und Müllcontainer aus *KayKit City Builder Bits*, Möbel aus dem *Furniture Kit* (Kenney) und Laternen aus *City Kit Roads* (Kenney) – alle CC0
-- **Loadout vor jedem Spawn:** Primär- und Sekundärwaffe (auch **Jagdbogen**, **Langschwert** und **Tomahawk**), Visier (Kimme & Korn, Rotpunkt, Holo, ACOG, Zielfernrohr), Mündung (Schalldämpfer, Kompensator), Unterlauf (Vertikalgriff, Winkelgriff, Laser) und Magazin (erweitert, Schnellzieh)
+- **Karten:** **Werk** (Industriegelände im CS-Stil: A-Lang, begehbare Lagerhalle mit Hochregalen, Mitte mit Pförtnerhaus, Gleis B mit begehbarem Güterwagen, Werkstätten mit Fenstern), Altstadt (mit Kenney-Stadthäusern, Straßen, Platz, Park, Parkplatz, Baustelle und begehbaren Häusern), Wüstendorf (klein und schnell), **Gutshof** (kleine, spiegelsymmetrische Karte für Punkt erobern: ummauerter Hof mit überdachtem Brunnen, Scheune mit Heuböden, zweistöckiges Gasthaus mit Laubengang, Wehrturm, Wachhäuser mit Dachterrasse, Bauernhaus und Schmiede – begehbare Häuser, Treppen und erhöhte Positionen), **Bergstation** (verschneites Bergdorf mit Schneefall: Talstation, Dorfplatz mit Christbaum, zweistöckiger Gasthof, Skiverleih, Pension, Eisplatz, Holzhof und Piste), **Dschungeltempel** (Ruinenstadt mit begehbarer Stufenpyramide, Bächen, Wasserfällen und Säulenhallen) und **Küstenland** (groß und hügelig: Dorf, zwei Stützpunkte, Bahnhof, Hafen mit Containern und Frachtschiff, Waldstück – fünf Eroberungspunkte)
+- **3D-Modelle:** Waffen aus dem *Ultimate Gun Pack* von Quaternius (AR-47 und M4 sind eigene Modelle aus `tools/ak47.py` und `tools/m4a1.py`), Gebäude und Skyline aus dem *City Kit (Commercial)* von Kenney, animierte Zombies, Fahrzeuge und Endzeit-Requisiten aus dem *Zombie Apocalypse Kit* (Quaternius), Bäume, Kakteen und Felsen aus dem *Ultimate Nature Pack* (Quaternius), Autos, Ampeln und Müllcontainer aus *KayKit City Builder Bits*, Möbel aus dem *Furniture Kit* (Kenney) und Laternen aus *City Kit Roads* (Kenney) – alle CC0
+- **Loadout vor jedem Spawn:** Primär- und Sekundärwaffe (auch **Jagdbogen**, **Langschwert** und **Tomahawk**), Visier (Kimme & Korn, Mini-Reflex, Rotpunkt, Holo, Prisma 2×, ACOG, Wärmebild, Zielfernrohr), Mündung (Schalldämpfer, Kompensator, Feuerdämpfer, Langer Lauf), Unterlauf (Vertikalgriff, Winkelgriff, Handstopp, Zweibein, Laser) und Magazin (erweitert, Trommel, Schnellzieh)
 - **Zielen über das Visier** mit Rechtsklick, **Nachladeanimationen** (Magazin fällt zu Boden und wird eingeschlagen, Spannhebel beim Leer-Nachladen, Patronen einzeln aus der Hand, Revolver-Schnelllader, Pumpe, Kammerstängel mit der Hand – bei Scharfschützengewehren zeigt ein Ring am Fadenkreuz, wann wieder geschossen werden kann)
 - **Spielerfiguren:** Soldaten aus runden Formen mit Tarnmuster in der Spielerfarbe, Plattenträger mit Magazintaschen, Rucksack, Armbinde, Helm mit Schutzbrille; Arme greifen per IK an die Waffe, Beine laufen mit Kniegelenken, eigene Posen für Ducken, Springen und Rutschen
-- **Grafik:** Low-Poly-Stil mit flächigen Materialien, Echtzeit-Schatten, spiegelnde Fenster, Himmel mit Wolken, drei Qualitätsstufen (Standard: Mittel)
+- **Grafik:** Low-Poly-Stil mit flächigen Materialien, auf der Karte Werk mit Oberflächenstruktur und weichen Raumschatten (`env.detail` der Karte in shared.js, ab Grafikstufe Mittel), Einschusslöcher je Material, Echtzeit-Schatten, spiegelnde Fenster, Himmel mit Wolken, drei Qualitätsstufen (Standard: Mittel)
 - **Utility:** HE-, Blend- und Rauchgranate, Medipacks
 - **News im Hauptmenü:** Neben dem Menü stehen die Neuerungen der letzten zwei Updates. Updates vom selben Tag werden dabei zu einem Eintrag zusammengefasst (Daten in `NEWS` in game.js – bei jedem Update oben einen Eintrag einfügen; `NEWS_BUNDLE_DAYS` legt fest, wie viele Tage Abstand noch gebündelt werden, 0 = gleicher Tag)
 - **Werkzeug-Slot (Taste T):** Claymore, Panzermine (beide können angeschossen und gesprengt werden), Raketenwerfer, Molotow, Alarm-Sensor, Schutzschild oder Enterhaken – im Loadout wählbar
@@ -120,13 +120,21 @@ Nach jedem Tod (und beim Beitreten) öffnet sich der Loadout-Bildschirm. Im Deat
 | Aufsatz | Wirkung |
 |---|---|
 | Rotpunkt / Holo | klares Absehen, 1,25–1,3-facher Zoom, Holo zielt etwas schneller |
+| Mini-Reflex | grüner Punkt, 10 % schneller im Ziel, auch für Pistolen |
+| Prisma 2× | Hufeisen-Absehen, 1,8-facher Zoom, freie Sicht am Rand |
+| Wärmebild | Gegner leuchten weiß, 2,2-facher Zoom, langsamstes Visier; sieht nicht durch Wände oder Rauch (Sturmgewehre, LMG, Scharfschützen) |
 | ACOG 3,5× | starker Zoom für weite Distanzen, langsameres Zielen |
 | Zielfernrohr | nur Scharfschützengewehre, sehr starker Zoom |
 | Schalldämpfer | leiser, keine Leuchtspur, kein Mündungsfeuer, −15 % Reichweite |
 | Kompensator | −25 % Rückstoß |
+| Feuerdämpfer | kein Mündungsfeuer, −10 % Rückstoß |
+| Langer Lauf | +25 % Reichweite, 12 % langsamer zielen (nicht für Pistolen und Schrotflinte) |
 | Vertikalgriff / Winkelgriff | −20 % Rückstoß bzw. 30 % schneller zielen |
+| Handstopp | 15 % schneller zielen, −15 % Streuung aus der Hüfte |
+| Zweibein | im Ducken −50 % Rückstoß, 10 % langsamer zielen (LMG, Scharfschützen) |
 | Laser | −35 % Streuung aus der Hüfte – aber der Strahl ist für alle sichtbar |
 | Erweitertes / Schnellzieh-Magazin | +50 % Munition bzw. 30 % schneller nachladen |
+| Trommel | doppelte Munition, 40 % langsameres Nachladen, 12 % langsamer zielen (Viper, M4, AR-47) |
 
 ## Killserien
 
@@ -261,7 +269,7 @@ In der Lobby **Zombies** wählen – die Karte „Tankstelle“ wird automatisch
 
 ## Suchen & Zerstören
 
-Der CS-Modus: **Angreifer** (starten im Osten) legen die Bombe auf **Platz A oder B** (im Westen), **Verteidiger** verhindern das oder entschärfen sie. Nur auf **Werk**, **Altstadt** und **Wüstendorf**.
+Der CS-Modus: **Angreifer** (starten im Osten) legen die Bombe auf **Platz A oder B** (im Westen), **Verteidiger** verhindern das oder entschärfen sie. Nur auf **Werk**, **Altstadt**, **Wüstendorf**, **Bergstation** und **Dschungeltempel**.
 
 - **Ein Leben pro Runde.** Wer stirbt, sieht die Killcam und schaut danach einem lebenden Mitspieler über die Schulter (Klick = nächster).
 - **Später beitreten:** Wer in der Kaufzeit oder in den ersten 8 Sekunden der Runde dazukommt (oder beim Start noch im Loadout steht), spielt sofort mit. Wer später kommt, schaut bis zur nächsten Runde einem Mitspieler zu.
@@ -293,6 +301,22 @@ Kleine, spiegelsymmetrische Karte (64 × 52 m) für **Punkt erobern**. Rot start
 - **Bauernhaus und Schmiede** (je Seite, außen): Bauernhaus mit Obergeschoss, Balkon und Kamin; die Schmiede hat eine Esse, einen Amboss und eine Dachterrasse über eine Außentreppe.
 - **Spawnhof:** Je Seite ein Hof mit Zaun, Mauer als Sichtschutz, Heu, Fässern und zwei offenen Schuppen; mehrere Ausgänge Richtung Torgasse, Wachhaus-Weg und Außenhöfe. Die Wege vom Spawn bis in den Ring sind für beide Teams fast gleich lang (rund 31–35 m).
 
+### Karte Bergstation
+
+Verschneites Bergdorf am späten Nachmittag (76 × 56 m), für alle Kampfmodi. Angreifer bzw. Team Blau starten im Osten am Skibus, Verteidiger bzw. Team Rot im Westen. Wegweiser zeigen zu A und B.
+- **Piste (Norden):** Über den 3 m hohen Hügel mit Schneekanone, Felsen und Schneewällen zum **Platz A** in der **Talstation** – Tore im Süden und Osten, Tür im Westen, innen Gondel, Kommandostand und Skiständer.
+- **Dorfplatz (Mitte):** Christbaum, vier Marktstände und Lichterketten; hier liegt der Eroberungspunkt. Im Norden der begehbare **Skiverleih** mit Hintertür zur Piste, im Westen die **Pension** zwischen den Plätzen.
+- **Gasthof (Süden):** Gaststube mit Tresen, Innentreppe, zwei Zimmer und ein **Balkon** über dem ganzen Dorfplatz.
+- **Eisplatz und Dorfgasse (Süden):** Zwischen Banden und Toren hindurch, an der Kapelle vorbei zum **Platz B** im Holzhof mit Holzstapeln und Pistenraupe.
+
+### Karte Dschungeltempel
+
+Überwucherte Ruinenstadt (64 × 50 m), punktsymmetrisch und damit für beide Seiten gleich, für alle Kampfmodi.
+- **Stufenpyramide (Mitte):** Unten die Kammer mit leuchtendem Kristall (Eroberungspunkt) und vier Gängen, außen zwei Freitreppen über drei Stufen hinauf zum **Schrein** in 6 m Höhe – beste Übersicht, aber wenig Deckung.
+- **Bäche:** Links und rechts der Pyramide, überall durchwatbar, mit Steindamm in der Mitte, umgestürztem Baumstamm und Wasserfall.
+- **Säulenhallen** vor den Startbereichen, das Dach ist über eine Treppe erreichbar. Mauern mit Durchbrüchen verdecken die Sicht zum Start.
+- **Plätze A und B** im Westen: der Altar unter den Säulen und der Platz vor dem steinernen Riesenkopf. Dazu je Seite ein begehbares Tempelhaus mit halb eingestürztem Dach und eine Ruine unter einem Urwaldriesen.
+
 ## Duell
 
 Schnelle Runden mit nur einem Leben: Jede Runde bekommen **alle dieselbe Zufallswaffe** (Pistole bis Longbow, auch Bogen), dazu das Messer. Wer als Letzter steht, gewinnt die Runde (bei Zeitablauf nach 80 s der mit den meisten Leben). Wer zuerst **5 Runden** gewinnt, gewinnt das Spiel. Zu zweit ein echtes 1-gegen-1, mit mehr Spielern „Last Man Standing“.
@@ -301,8 +325,8 @@ Schnelle Runden mit nur einem Leben: Jede Runde bekommen **alle dieselbe Zufalls
 
 - **Gun Game:** Zwei Kills mit der Stufenwaffe oder HE-Granate = +1 Stufe. Ein Messer-Kill (Taste V) bringt sofort +1 Stufe und klaut dem Opfer eine Stufe. Selbstmord kostet den Fortschritt bzw. eine Stufe. Die letzte Stufe ist der **Tomahawk**: ein Tomahawk-Kill (Hieb oder Wurf) gewinnt.
 - **Deathmatch:** Wer zuerst 40 Kills hat, gewinnt. Selbstmord kostet einen Kill.
-- **Bogenschützen:** Jeder gegen jeden, nur auf **Altstadt** und **Wüstendorf**. Alle tragen nur den **Jagdbogen** und das **Langschwert** – keine Granaten, kein Werkzeug, kein Messer, keine Killserien. Wer zuerst 25 Kills hat, gewinnt. Taste **V** wechselt schnell zwischen Bogen und Schwert. Bots schießen echte Pfeile mit Flugbahn und Vorhalt und ziehen aus der Nähe das Schwert.
-  - **Spezialpfeile:** Auf der Karte liegen schwebende Pfeilbündel mit Leuchtsäule (Altstadt 6, Wüstendorf 4). Drüberlaufen hebt sie auf – die nächsten **3 Pfeile** sind dann Spezialpfeile (Anzeige unter dem Waffennamen). Nach 16 s liegt dort ein neues Bündel, die Sorte wird jedes Mal ausgelost. Beim Tod sind übrige Spezialpfeile weg. Bots heben sie auch auf und benutzen sie.
+- **Bogenschützen:** Jeder gegen jeden, nur auf **Altstadt**, **Wüstendorf**, **Bergstation** und **Dschungeltempel**. Alle tragen nur den **Jagdbogen** und das **Langschwert** – keine Granaten, kein Werkzeug, kein Messer, keine Killserien. Wer zuerst 25 Kills hat, gewinnt. Taste **V** wechselt schnell zwischen Bogen und Schwert. Bots schießen echte Pfeile mit Flugbahn und Vorhalt und ziehen aus der Nähe das Schwert.
+  - **Spezialpfeile:** Auf der Karte liegen schwebende Pfeilbündel mit Leuchtsäule (Altstadt, Bergstation und Dschungeltempel je 6, Wüstendorf 4). Drüberlaufen hebt sie auf – die nächsten **3 Pfeile** sind dann Spezialpfeile (Anzeige unter dem Waffennamen). Nach 16 s liegt dort ein neues Bündel, die Sorte wird jedes Mal ausgelost. Beim Tod sind übrige Spezialpfeile weg. Bots heben sie auch auf und benutzen sie.
 
     | Pfeil | Farbe | Wirkung |
     |---|---|---|
@@ -349,6 +373,9 @@ Die Seite merkt selbst, ob sie von diesem Server kommt, und zeigt dann statt „
 | `assets/models.bin`, `assets/models.json` | Aufbereitete 3D-Modelle (Waffen, Zubehör, Stadt mit drei Farbvarianten, Requisiten, Möbel, Pflanzen, Fahrzeuge) |
 | `assets/zombies.bin` | Animierte Zombies (Skinning auf der Grafikkarte; wird im Hintergrund nachgeladen) |
 | `tools/build_assets.py` | Erzeugt `assets/` aus den Original-Paketen (siehe unten) |
+| `tools/ak47.py`, `tools/m4a1.py` | Bauen AR-47 und M4 aus Code und tauschen sie in `assets/` aus, z. B. `python3 tools/ak47.py assets` |
+| `tools/attachments.py` | Baut alle Visiere und Aufsätze aus Code und tauscht sie in `assets/` aus: `python3 tools/attachments.py assets` |
+| `tools/gunkit.py` | Baukasten für eigene Waffenmodelle (Grundformen, Picatinny-Schienen, Austausch in `assets/`) |
 | `version.txt` | Aktuelle Spielversion. Muss bei jedem Update zusammen mit `VERSION` in `shared.js` und den `?v=`-Angaben der Skripte in `index.html` erhöht werden (sonst lädt der Browser alte Dateien bzw. der Host lehnt Spieler ab) |
 
 Fehlen die Dateien in `assets/` (oder lädt man `index.html` direkt von der Festplatte), läuft das Spiel mit der eingebauten Klötzchen-Grafik weiter – Kollision und Spiellogik sind identisch.
